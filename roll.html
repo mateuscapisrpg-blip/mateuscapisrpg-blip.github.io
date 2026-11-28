@@ -190,7 +190,7 @@ async function animar() {
     conta.firstChild.className = "m";
     zona.appendChild(conta);
 
-    await Promise.all(dados.map((d) => girar(d.el.querySelector(".n"), 20, d.valor, 900)));
+    await Promise.all(dados.map((d) => girar(d.el.querySelector(".n"), r.faces || 20, d.valor, 900)));
 
     dados.forEach((d) => {
       d.el.classList.remove("rolando");
@@ -202,7 +202,7 @@ async function animar() {
         d.el.classList.add("descartado");
       }
     });
-    conta.classList.add("visivel");
+    if (r.kind !== "free") conta.classList.add("visivel");
 
     const selo = $("selo");
     if (r.kind === "attack" && r.crit) { selo.textContent = "Acerto crítico!"; selo.className = "selo g"; }

@@ -33,7 +33,7 @@
   nav button {
     background: none; border: 0; color: var(--mute); padding: 8px 12px;
     font: inherit; font-weight: 600; cursor: pointer;
-    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0;
   }
   nav button.on { color: var(--text); border-bottom-color: var(--gold); }
   #view { flex: 1; overflow: auto; padding: 12px; }
@@ -42,6 +42,7 @@
   section { margin-bottom: 18px; }
   p { margin: 0 0 8px; }
   .mute { color: var(--mute); }
+  .peq { font-size: 12px; }
 
   input {
     width: 100%; background: var(--raise); color: var(--text);
@@ -68,8 +69,9 @@
   .s { width: 70px; flex: none; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
 
+  .topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
   .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; width: fit-content; }
   .seg button { border: 0; border-radius: 0; background: none; color: var(--mute); padding: 5px 9px; font-size: 12px; }
   .seg button.on { background: var(--gold); color: #1b1503; font-weight: 650; }
 
@@ -86,6 +88,7 @@
   .ficha .stats { color: var(--mute); font-size: 13px; white-space: nowrap; }
   .vazio { text-align: center; padding: 30px 10px; color: var(--mute); }
 
+  /* modo de edição */
   .tabela { display: grid; gap: 4px; }
   .abil, .abil-h {
     display: grid; grid-template-columns: 96px 54px 34px 1fr 26px 1fr; gap: 6px; align-items: center;
@@ -100,6 +103,29 @@
   .atk { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; display: grid; gap: 8px; }
   .atk .hit { width: 74px; flex: none; }
   .dmg { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
+
+  /* modo de rolagem (resumo) */
+  .cabeca { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .nome { font-size: 21px; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+  .ca { position: relative; width: 46px; height: 52px; flex: none; }
+  .ca svg { width: 100%; height: 100%; display: block; }
+  .ca path { fill: #2f5fa8; stroke: #cdd9f0; stroke-width: 4; stroke-linejoin: round; }
+  .ca span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 750; font-size: 18px; padding-bottom: 5px; }
+  .vida { margin-bottom: 14px; display: grid; gap: 8px; }
+  .vabil { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 5px; }
+  .vabil .n { font-weight: 600; }
+  .vabil .n small { color: var(--mute); margin-left: 6px; font-weight: 400; }
+  .vabil .roll { padding: 7px 4px; }
+  .roll.prof { border-color: var(--gold); }
+  .vatk {
+    display: flex; align-items: center; gap: 10px; justify-content: space-between;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px;
+  }
+  .vatk .info { display: grid; min-width: 0; }
+  .vatk .info b { overflow-wrap: anywhere; }
+  .vatk .bt { display: flex; gap: 6px; flex: none; }
+  .dados { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .dados button { padding: 11px 0; font-weight: 650; }
 
   /* histórico */
   .h { padding: 10px 12px; background: var(--panel); border-radius: 10px; margin-bottom: 8px; }
@@ -138,7 +164,10 @@
 </datalist>
 
 <script type="module">
-import OBR, { buildShape, buildText } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+import OBR, * as SDK from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+
+const { buildShape, buildText, buildPath } = SDK;
+const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, CLOSE: 5 };
 
 /* ---------- constantes e utilitários ---------- */
 const CANAL = "fichas-dnd/roll";
@@ -148,6 +177,7 @@ const ATRIBUTOS = [
   ["for", "Força"], ["des", "Destreza"], ["con", "Constituição"],
   ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
 ];
+const DADOS_LIVRES = [4, 6, 8, 10, 12, 20, 100];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -160,6 +190,7 @@ const $ = (sel) => document.querySelector(sel);
 /* ---------- estado ---------- */
 let personagens = carregar();
 let abertoId = null;
+let editando = false; // false = resumo para rolagens, true = edição completa
 let aba = "fichas";
 let modo = "normal"; // normal | adv | dis (volta para normal depois de cada rolagem)
 let salaId = "sala";
@@ -182,7 +213,7 @@ function normalizar(c) {
     ...base, ...c,
     abil: { ...base.abil, ...(c.abil || {}) },
     saves: { ...(c.saves || {}) },
-    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, damage: [], ...a }))
+    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, ...a, damage: a.damage || [] }))
   };
 }
 
@@ -254,9 +285,9 @@ function rolarExpressao(texto, critico) {
   return { total, detalhe: partes.join(" ").replace(/^\+/, "") };
 }
 
-function rolarD20(m) {
-  const dados = [dado(20)];
-  if (m !== "normal") dados.push(dado(20));
+function rolarDado(faces, m) {
+  const dados = [dado(faces)];
+  if (m !== "normal") dados.push(dado(faces));
   let usado = 0;
   if (m === "adv" && dados[1] > dados[0]) usado = 1;
   if (m === "dis" && dados[1] < dados[0]) usado = 1;
@@ -276,11 +307,11 @@ async function enviar(rolagem) {
 
 function rolagemD20(c, tipo, rotulo, bonus) {
   const m = modo;
-  const r = rolarD20(m);
+  const r = rolarDado(20, m);
   modo = "normal";
   marcarModo();
   return {
-    kind: tipo, label: rotulo, char: c.name, mode: m,
+    kind: tipo, label: rotulo, char: c.name, mode: m, faces: 20,
     d20: r.dados, used: r.usado, mod: bonus, total: r.valor + bonus,
     crit: r.valor === 20, fumble: r.valor === 1, damage: []
   };
@@ -295,6 +326,17 @@ function rolarSalvaguarda(c, chave) {
   const nome = ATRIBUTOS.find((a) => a[0] === chave)[1];
   const bonus = modificador(c.abil[chave]) + (c.saves[chave] ? c.prof : 0);
   enviar(rolagemD20(c, "save", `Salvaguarda de ${nome}`, bonus));
+}
+
+// Rolagem aleatória sem modificadores. Vantagem/desvantagem só valem para o d20.
+function rolarLivre(c, faces) {
+  const m = faces === 20 ? modo : "normal";
+  const r = rolarDado(faces, m);
+  if (faces === 20) { modo = "normal"; marcarModo(); }
+  enviar({
+    kind: "free", label: `Rolagem livre: d${faces}`, char: c.name, mode: m, faces,
+    d20: r.dados, used: r.usado, mod: 0, total: r.valor, crit: false, fumble: false, damage: []
+  });
 }
 
 function rolarDanos(a, critico) {
@@ -330,7 +372,7 @@ function soDano(c, i) {
   });
 }
 
-/* ---------- token: barra de vida e CA ---------- */
+/* ---------- token: barra de vida (acima) e CA (canto superior direito) ---------- */
 async function limparBarra(c) {
   const antigos = await OBR.scene.items.getItems(
     (i) => i.metadata[UI_KEY] && i.metadata[UI_KEY].charId === c.id
@@ -338,7 +380,22 @@ async function limparBarra(c) {
   if (antigos.length) await OBR.scene.items.deleteItems(antigos.map((i) => i.id));
 }
 
-async function sincronizarToken(c, alto) {
+// Escudo desenhado em uma caixa de 100 x 112 unidades, escalado para "s" de largura.
+function comandosEscudo(s) {
+  const k = s / 100;
+  const p = (x, y) => [x * k, y * k];
+  return [
+    [PC.MOVE, ...p(8, 14)],
+    [PC.LINE, ...p(50, 4)],
+    [PC.LINE, ...p(92, 14)],
+    [PC.LINE, ...p(92, 56)],
+    [PC.CUBIC, ...p(92, 86), ...p(70, 102), ...p(50, 108)],
+    [PC.CUBIC, ...p(30, 102), ...p(8, 86), ...p(8, 56)],
+    [PC.CLOSE]
+  ];
+}
+
+async function executarSync(c, alto) {
   if (!c.tokenId) return;
   try {
     const [item] = await OBR.scene.items.getItems([c.tokenId]);
@@ -353,40 +410,61 @@ async function sincronizarToken(c, alto) {
     const esquerda = item.position.x - ((g.offset && g.offset.x) || 0) * f * item.scale.x;
     const topo = item.position.y - ((g.offset && g.offset.y) || 0) * f * item.scale.y;
 
-    const alturaBarra = Math.max(dpi * 0.16, 12);
-    const larguraCA = alturaBarra * 2.4;
-    const larguraBarra = Math.max(largura - larguraCA - 2, alturaBarra);
-    const y = topo + altura + 2;
-    const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
-    const corVida = razao > 0.5 ? "#58b368" : razao > 0.25 ? "#e0b13a" : "#d4524a";
     const meta = { [UI_KEY]: { charId: c.id } };
+    const comum = (b) => b.layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
+      .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta);
 
-    const retangulo = (x, w, cor, opac) =>
-      buildShape().shapeType("RECTANGLE").width(w).height(alturaBarra)
-        .position({ x, y }).fillColor(cor).fillOpacity(opac)
-        .strokeColor("#000000").strokeOpacity(0.6).strokeWidth(1)
-        .layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
-        .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta).build();
+    const retangulo = (x, y, w, h, cor, contorno) => {
+      const b = buildShape().shapeType("RECTANGLE").width(w).height(h).position({ x, y })
+        .fillColor(cor).fillOpacity(1);
+      if (contorno) b.strokeColor("#000000").strokeOpacity(1).strokeWidth(contorno);
+      else b.strokeWidth(0).strokeOpacity(0);
+      return comum(b).build();
+    };
 
-    const texto = (x, w, conteudo) =>
-      buildText().textType("PLAIN").plainText(conteudo).width(w).height(alturaBarra)
-        .position({ x, y }).fontSize(alturaBarra * 0.68).fontWeight(700)
+    const texto = (x, y, w, h, conteudo, tamanho) =>
+      comum(buildText().textType("PLAIN").plainText(conteudo).width(w).height(h)
+        .position({ x, y }).fontSize(tamanho).fontWeight(700).lineHeight(1)
         .textAlign("CENTER").textAlignVertical("MIDDLE").padding(0)
-        .fillColor("#ffffff").strokeColor("#000000").strokeWidth(1.5)
-        .layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
-        .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta).build();
+        .fillColor("#ffffff").fillOpacity(1).strokeWidth(0)).build();
 
-    const novos = [retangulo(esquerda, larguraBarra, "#15151c", 0.9)];
-    if (razao > 0) novos.push(retangulo(esquerda, larguraBarra * razao, corVida, 1));
-    novos.push(texto(esquerda, larguraBarra, `${c.hp}/${c.hpMax}`));
-    novos.push(retangulo(esquerda + larguraBarra + 2, larguraCA, "#2f5fa8", 1));
-    novos.push(texto(esquerda + larguraBarra + 2, larguraCA, `CA ${c.ac}`));
+    // Barra de vida: faixa inteira logo acima do token.
+    const altBarra = Math.max(dpi * 0.17, 14);
+    const yBarra = topo - altBarra - 3;
+    const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
+    const corVida = razao > 0.5 ? "#2e8b45" : razao > 0.25 ? "#b8860b" : "#b83a33";
+    const miolo = largura - 4;
+
+    const novos = [retangulo(esquerda, yBarra, largura, altBarra, "#15151c", 2)];
+    if (razao > 0) {
+      novos.push(retangulo(esquerda + 2, yBarra + 2, Math.max(miolo * razao, 1), altBarra - 4, corVida, 0));
+    }
+    novos.push(texto(esquerda, yBarra, largura, altBarra, `${c.hp}/${c.hpMax}`, altBarra * 0.6));
+
+    // CA: escudo no canto superior direito, dentro da área do token.
+    const s = Math.max(Math.min(largura, altura) * 0.34, 22);
+    const xs = esquerda + largura - s - s * 0.05;
+    const ys = topo + s * 0.05;
+    novos.push(
+      comum(buildPath().commands(comandosEscudo(s)).position({ x: xs, y: ys })
+        .fillColor("#2f5fa8").fillOpacity(1)
+        .strokeColor("#cdd9f0").strokeOpacity(1).strokeWidth(Math.max(s * 0.05, 1.5))).build()
+    );
+    novos.push(texto(xs, ys + s * 0.1, s, s * 0.72, String(c.ac), s * 0.46));
 
     await limparBarra(c);
     await OBR.scene.items.addItems(novos);
   } catch (e) {
     if (alto) aviso("Não consegui atualizar o token: " + (e.message || e));
   }
+}
+
+// Todas as atualizações entram numa fila, uma de cada vez. Sem isso, duas
+// atualizações seguidas se misturavam e deixavam barras sobrepostas.
+let filaSync = Promise.resolve();
+function sincronizarToken(c, alto) {
+  filaSync = filaSync.then(() => executarSync(c, alto)).catch(() => {});
+  return filaSync;
 }
 
 function agendarSync() {
@@ -406,7 +484,7 @@ async function vincular(c) {
     c.tokenId = item.id;
     salvar();
     await sincronizarToken(c, true);
-    renderEditor();
+    renderFicha();
   } catch (e) {
     aviso("Não deu para vincular: " + (e.message || e));
   }
@@ -416,14 +494,14 @@ async function desvincular(c) {
   try { await limparBarra(c); } catch (e) { /* cena fechada */ }
   c.tokenId = null;
   salvar();
-  renderEditor();
+  renderFicha();
 }
 
 /* ---------- telas ---------- */
 function render() {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === aba));
   if (aba === "hist") return renderHistorico();
-  return abertoId && atual() ? renderEditor() : renderLista();
+  return abertoId && atual() ? renderFicha() : renderLista();
 }
 
 function renderLista() {
@@ -439,19 +517,96 @@ function renderLista() {
     : `<div class="vazio">Nenhum personagem ainda.<br>Crie o primeiro para começar a rolar dados.</div>`}`;
 }
 
-function renderEditor() {
+const secaoDados = () => `
+  <section>
+    <h2>Dados</h2>
+    <div class="dados">
+      ${DADOS_LIVRES.map((f) => `<button data-act="dado:${f}" aria-label="Rolar d${f}">${f === 100 ? "d%" : "d" + f}</button>`).join("")}
+    </div>
+  </section>`;
+
+function renderFicha() {
   const c = atual();
   if (!c) return renderLista();
   const rolagem = view.scrollTop;
-  view.innerHTML = `
-    <div class="top">
-      <button class="ghost" data-act="voltar">‹ Personagens</button>
+  view.innerHTML = (editando ? htmlEdicao(c) : htmlResumo(c)) + secaoDados() +
+    (editando ? `<section><button class="danger" data-act="excluir">Excluir personagem</button></section>` : "");
+  view.scrollTop = rolagem;
+  atualizarDerivados();
+  marcarModo();
+}
+
+function barraTopo() {
+  return `<div class="topo">
+    <button class="ghost" data-act="voltar">‹ Personagens</button>
+    ${editando
+      ? `<button class="primary" data-act="concluir">Concluir edição</button>`
+      : `<button data-act="editar">Editar ficha</button>`}
+  </div>`;
+}
+
+function htmlResumo(c) {
+  return `
+    ${barraTopo()}
+    <div class="cabeca">
+      <h1 class="nome">${esc(c.name)}</h1>
+      <div class="ca" role="img" aria-label="Classe de armadura ${c.ac}">
+        <svg viewBox="0 0 100 112" aria-hidden="true"><path d="M8 14 L50 4 L92 14 L92 56 C92 86 70 102 50 108 C30 102 8 86 8 56 Z"/></svg>
+        <span>${c.ac}</span>
+      </div>
+    </div>
+
+    <section class="vida">
+      <div class="hpbar" aria-label="Pontos de vida"><i></i><span></span></div>
+      <div class="row center">
+        <input id="valor" type="number" min="0" placeholder="Valor" aria-label="Valor de dano ou cura">
+        <button data-act="dano">Dano</button>
+        <button data-act="cura">Cura</button>
+      </div>
+    </section>
+
+    <section>
       <div class="seg" role="group" aria-label="Modo da próxima rolagem">
         <button data-act="modo:normal">Normal</button>
         <button data-act="modo:adv">Vantagem</button>
         <button data-act="modo:dis">Desvantagem</button>
       </div>
-    </div>
+    </section>
+
+    <section>
+      <h2>Testes e salvaguardas</h2>
+      ${ATRIBUTOS.map(([k, nome]) => `
+      <div class="vabil">
+        <span class="n">${nome}<small>${c.abil[k]}</small></span>
+        <button class="roll" data-act="teste:${k}" data-teste="${k}"></button>
+        <button class="roll ${c.saves[k] ? "prof" : ""}" data-act="salv:${k}" data-salv="${k}"></button>
+      </div>`).join("")}
+      <p class="mute peq">Borda dourada: você é proficiente nessa salvaguarda.</p>
+    </section>
+
+    <section>
+      <h2>Ataques</h2>
+      ${c.attacks.length ? c.attacks.map((a, i) => `
+      <div class="vatk">
+        <div class="info">
+          <b>${esc(a.name || "Sem nome")}</b>
+          <span class="mute peq">${sinal(inteiro(a.hit))} para acertar</span>
+          <span class="mute peq">${a.damage.length
+            ? a.damage.map((d) => esc(`${d.dice} ${d.type}`.trim())).join(" + ")
+            : "sem dano cadastrado"}</span>
+        </div>
+        <div class="bt">
+          <button data-act="so-dano:${i}">Só dano</button>
+          <button class="primary" data-act="atacar:${i}">Atacar</button>
+        </div>
+      </div>`).join("")
+      : `<p class="mute">Nenhum ataque ainda. Use "Editar ficha" para adicionar.</p>`}
+    </section>`;
+}
+
+function htmlEdicao(c) {
+  return `
+    ${barraTopo()}
 
     <section>
       <div class="row">
@@ -467,18 +622,13 @@ function renderEditor() {
         <label>PV máximos<input type="number" data-path="hpMax" value="${c.hpMax}"></label>
         <label>Bônus de prof.<input type="number" data-path="prof" value="${c.prof}"></label>
       </div>
-      <div class="row center">
-        <input id="valor" type="number" min="0" placeholder="Valor" aria-label="Valor de dano ou cura">
-        <button data-act="dano">Dano</button>
-        <button data-act="cura">Cura</button>
-      </div>
     </section>
 
     <section>
       <h2>Token no mapa</h2>
       ${c.tokenId
         ? `<p class="mute">A barra de vida e a CA aparecem no token vinculado.</p>
-           <div class="row"><button data-act="resync">Atualizar barra</button>
+           <div class="row"><button data-act="resync">Atualizar token</button>
            <button data-act="desvincular">Desvincular</button></div>`
         : `<p class="mute">Selecione um token no mapa e clique em vincular.</p>
            <button data-act="vincular">Vincular ao token selecionado</button>`}
@@ -518,19 +668,9 @@ function renderEditor() {
         </div>`).join("")}
         <div class="row center">
           <button data-act="novo-dano:${i}">Novo tipo de dano</button>
-          <span class="grow"></span>
-          <button data-act="so-dano:${i}">Só dano</button>
-          <button class="primary" data-act="atacar:${i}">Atacar</button>
         </div>
       </div>`).join("")}
-    </section>
-
-    <section>
-      <button class="danger" data-act="excluir">Excluir personagem</button>
     </section>`;
-  view.scrollTop = rolagem;
-  atualizarDerivados();
-  marcarModo();
 }
 
 function marcarModo() {
@@ -541,22 +681,21 @@ function marcarModo() {
 function atualizarDerivados() {
   const c = atual();
   if (!c) return;
+  const set = (sel, txt) => { const el = view.querySelector(sel); if (el) el.textContent = txt; };
   for (const [k] of ATRIBUTOS) {
     const m = modificador(c.abil[k]);
     const salv = m + (c.saves[k] ? c.prof : 0);
-    const set = (sel, txt) => { const el = view.querySelector(sel); if (el) el.textContent = txt; };
     set(`[data-mod="${k}"]`, sinal(m));
     set(`[data-teste="${k}"]`, `Teste ${sinal(m)}`);
     set(`[data-salv="${k}"]`, `Salv. ${sinal(salv)}`);
   }
   const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
   const barra = view.querySelector(".hpbar i");
-  const txt = view.querySelector(".hpbar span");
   if (barra) {
     barra.style.width = razao * 100 + "%";
     barra.style.background = razao > 0.5 ? "var(--ok)" : razao > 0.25 ? "var(--warn)" : "var(--bad)";
   }
-  if (txt) txt.textContent = `${c.hp} / ${c.hpMax}`;
+  set(".hpbar span", `${c.hp} / ${c.hpMax}`);
 }
 
 function mudarVida(c, valor) {
@@ -577,9 +716,11 @@ function lerHist() {
 function contaHTML(r) {
   let s = "";
   if (r.d20) {
+    const faces = r.faces || 20;
     const dados = r.d20.map((v, i) => (i === r.used ? `<b>${v}</b>` : `<s>${v}</s>`)).join(" / ");
     const tag = r.mode === "adv" ? " com vantagem" : r.mode === "dis" ? " com desvantagem" : "";
-    s += `<div class="calc">d20${tag} [${dados}] ${sinal(r.mod)} = <strong>${r.total}</strong>`;
+    const bonus = r.kind === "free" ? "" : ` ${sinal(r.mod)}`;
+    s += `<div class="calc">d${faces}${tag} [${dados}]${bonus} = <strong>${r.total}</strong>`;
     if (r.kind === "attack" && r.crit) s += ` <em class="g">crítico</em>`;
     if (r.kind === "attack" && r.fumble) s += ` <em class="r">falha crítica</em>`;
     s += `</div>`;
@@ -603,7 +744,7 @@ function renderHistorico() {
         ${contaHTML(r)}
       </article>`).join("")
     : `<div class="vazio">Nenhuma rolagem ainda.<br>Elas aparecem aqui assim que alguém rolar.</div>`}
-    ${lista.length ? `<p class="mute" style="font-size:12px">O histórico fica salvo neste navegador e mostra as rolagens vistas enquanto a sala estava aberta.</p>` : ""}`;
+    ${lista.length ? `<p class="mute peq">O histórico fica salvo neste navegador e mostra as rolagens vistas enquanto a sala estava aberta.</p>` : ""}`;
 }
 
 window.addEventListener("storage", (e) => {
@@ -646,10 +787,12 @@ document.addEventListener("click", (e) => {
   switch (acao) {
     case "novo": {
       const p = novoPersonagem();
-      personagens.push(p); salvar(); abertoId = p.id; renderEditor(); break;
+      personagens.push(p); salvar(); abertoId = p.id; editando = true; renderFicha(); break;
     }
-    case "abrir": abertoId = a; renderEditor(); break;
-    case "voltar": abertoId = null; renderLista(); break;
+    case "abrir": abertoId = a; editando = false; renderFicha(); break;
+    case "voltar": abertoId = null; editando = false; renderLista(); break;
+    case "editar": editando = true; renderFicha(); break;
+    case "concluir": editando = false; renderFicha(); break;
     case "modo": modo = a; marcarModo(); break;
     case "dano": {
       const v = inteiro($("#valor").value, 0);
@@ -668,22 +811,23 @@ document.addEventListener("click", (e) => {
     case "salv": if (c) rolarSalvaguarda(c, a); break;
     case "atacar": if (c) atacar(c, inteiro(a)); break;
     case "so-dano": if (c) soDano(c, inteiro(a)); break;
+    case "dado": if (c) rolarLivre(c, inteiro(a)); break;
     case "novo-ataque":
       c.attacks.push({ name: "", hit: 0, damage: [{ dice: "1d8", type: "" }] });
-      salvar(); renderEditor(); break;
+      salvar(); renderFicha(); break;
     case "del-ataque":
-      c.attacks.splice(inteiro(a), 1); salvar(); renderEditor(); break;
+      c.attacks.splice(inteiro(a), 1); salvar(); renderFicha(); break;
     case "novo-dano":
       c.attacks[inteiro(a)].damage.push({ dice: "1d6", type: "" });
-      salvar(); renderEditor(); break;
+      salvar(); renderFicha(); break;
     case "del-dano":
-      c.attacks[inteiro(a)].damage.splice(inteiro(b), 1); salvar(); renderEditor(); break;
+      c.attacks[inteiro(a)].damage.splice(inteiro(b), 1); salvar(); renderFicha(); break;
     case "excluir":
       // Sem janela de confirmação (o Owlbear bloqueia): clicar duas vezes.
       if (confirmaExcluir === c.id) {
         limparBarra(c).catch(() => {});
         personagens = personagens.filter((p) => p.id !== c.id);
-        salvar(); abertoId = null; confirmaExcluir = null; renderLista();
+        salvar(); abertoId = null; editando = false; confirmaExcluir = null; renderLista();
       } else {
         confirmaExcluir = c.id;
         botao.textContent = "Clique de novo para excluir";
