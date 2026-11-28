@@ -153,6 +153,7 @@
   nav { overflow-x: auto; }
   nav button { padding: 8px 9px; font-size: 13px; white-space: nowrap; }
   nav button[hidden] { display: none; }
+  #versao { margin-left: auto; align-self: center; padding: 0 4px; white-space: nowrap; }
   .miniatura { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #101016; flex: none; display: grid; place-items: center; color: var(--mute); }
   .mcard { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
   .mcard .info { display: grid; flex: 1; min-width: 0; }
@@ -195,6 +196,7 @@
     <button data-tab="ini">Iniciativa</button>
     <button data-tab="bib" data-gm hidden>Biblioteca</button>
     <button data-tab="cb" data-gm hidden>Combate</button>
+    <span id="versao" class="mute peq"></span>
   </nav>
   <main id="view"></main>
 </div>
@@ -222,6 +224,7 @@ const ATRIBUTOS = [
   ["for", "Força"], ["des", "Destreza"], ["con", "Constituição"],
   ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
 ];
+const VERSAO = "v3";
 const DADOS_LIVRES = [4, 6, 8, 10, 12, 20, 100];
 const MON_STORE = "fichas-dnd:monstros";   // biblioteca de monstros (navegador do mestre)
 const MON_KEY = "fichas-dnd/monstro";      // no token da instância: { iid }
@@ -1226,6 +1229,8 @@ const salvarCombate = () => localStorage.setItem(chaveCombate(), JSON.stringify(
 const instancia = (iid) => combate.find((m) => m.iid === iid);
 
 function atualizarNav() {
+  const info = $("#versao");
+  if (info) info.textContent = `${VERSAO}, ${souGM ? "Mestre" : "Jogador"}`;
   document.querySelectorAll("nav [data-gm]").forEach((b) => { b.hidden = !souGM; });
   if (!souGM && (aba === "bib" || aba === "cb")) aba = "fichas";
 }
@@ -1496,6 +1501,7 @@ async function limparCombate() {
 }
 
 /* ---------- início ---------- */
+$("#versao").textContent = VERSAO;
 render();
 OBR.onReady(async () => {
   salaId = OBR.room.id;

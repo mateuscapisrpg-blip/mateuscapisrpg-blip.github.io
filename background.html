@@ -20,7 +20,7 @@ async function mostrarAnimacao(rolagem) {
   const largura = await OBR.viewport.getWidth();
   await OBR.popover.open({
     id: POPOVER,
-    url: "/roll.html#" + encodeURIComponent(JSON.stringify(rolagem)),
+    url: "/roll.html?v=3#" + encodeURIComponent(JSON.stringify(rolagem)),
     width: 380,
     height: 360,
     anchorReference: "POSITION",
