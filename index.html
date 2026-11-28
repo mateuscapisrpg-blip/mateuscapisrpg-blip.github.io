@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fichas D&amp;D</title>
+<style>
+  :root {
+    --bg: #15151c;
+    --panel: #1e1e28;
+    --raise: #282836;
+    --line: #393950;
+    --text: #ecebf4;
+    --mute: #9b99b3;
+    --gold: #d8a63f;
+    --ok: #58b368;
+    --warn: #e0b13a;
+    --bad: #d4524a;
+    --blue: #5a86d6;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  nav { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); }
+  nav button {
+    background: none; border: 0; color: var(--mute); padding: 8px 12px;
+    font: inherit; font-weight: 600; cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  nav button.on { color: var(--text); border-bottom-color: var(--gold); }
+  #view { flex: 1; overflow: auto; padding: 12px; }
+
+  h2 { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
+  section { margin-bottom: 18px; }
+  p { margin: 0 0 8px; }
+  .mute { color: var(--mute); }
+
+  input {
+    width: 100%; background: var(--raise); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit;
+  }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
+  label { display: block; font-size: 12px; color: var(--mute); }
+  label input { margin-top: 3px; color: var(--text); font-size: 14px; }
+
+  button {
+    background: var(--raise); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: var(--gold); }
+  button.primary { background: var(--gold); border-color: var(--gold); color: #1b1503; font-weight: 650; }
+  button.ghost { background: none; border-color: transparent; color: var(--mute); padding-left: 0; }
+  button.danger { color: #ff8c84; }
+  button.x { padding: 4px 8px; color: var(--mute); }
+
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .row.center { align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+  .s { width: 70px; flex: none; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: none; color: var(--mute); padding: 5px 9px; font-size: 12px; }
+  .seg button.on { background: var(--gold); color: #1b1503; font-weight: 650; }
+
+  .hpbar { position: relative; height: 22px; background: #101016; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .hpbar i { position: absolute; inset: 0 auto 0 0; background: var(--ok); transition: width .2s; }
+  .hpbar span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 650; text-shadow: 0 1px 2px #000; }
+
+  .cards { display: grid; gap: 8px; }
+  .ficha {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    width: 100%; text-align: left; padding: 12px; background: var(--panel); border-radius: 10px;
+  }
+  .ficha b { font-size: 15px; }
+  .ficha .stats { color: var(--mute); font-size: 13px; white-space: nowrap; }
+  .vazio { text-align: center; padding: 30px 10px; color: var(--mute); }
+
+  .tabela { display: grid; gap: 4px; }
+  .abil, .abil-h {
+    display: grid; grid-template-columns: 96px 54px 34px 1fr 26px 1fr; gap: 6px; align-items: center;
+  }
+  .abil-h { font-size: 11px; color: var(--mute); }
+  .abil-h span:nth-child(n+2) { text-align: center; }
+  .abil input.score { text-align: center; padding: 5px 2px; }
+  .abil .mod { text-align: center; font-weight: 650; }
+  .abil .roll { padding: 5px 4px; font-size: 13px; }
+  .abil input[type=checkbox] { justify-self: center; }
+
+  .atk { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; display: grid; gap: 8px; }
+  .atk .hit { width: 74px; flex: none; }
+  .dmg { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
+
+  /* histórico */
+  .h { padding: 10px 12px; background: var(--panel); border-radius: 10px; margin-bottom: 8px; }
+  .h .who { display: flex; gap: 8px; align-items: baseline; }
+  .h .who time { margin-left: auto; color: var(--mute); font-size: 12px; }
+  .h .pl { color: var(--mute); font-size: 12px; }
+  .h .what { margin: 2px 0; font-weight: 600; }
+  .h .calc, .h .dl { font-size: 13px; color: #cfcde0; }
+  .h s { color: var(--mute); }
+  .h em { font-style: normal; font-weight: 650; }
+  .h em.g { color: #ffd266; }
+  .h em.r { color: #ff8c84; }
+
+  #toast {
+    position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px;
+    background: #3a2523; border: 1px solid var(--bad); border-radius: 8px;
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <nav>
+    <button data-tab="fichas">Personagens</button>
+    <button data-tab="hist">Histórico</button>
+  </nav>
+  <main id="view"></main>
+</div>
+<div id="toast" role="status"></div>
+<datalist id="tipos">
+  <option value="ácido"><option value="contundente"><option value="cortante"><option value="elétrico">
+  <option value="energético"><option value="frio"><option value="fogo"><option value="necrótico">
+  <option value="perfurante"><option value="psíquico"><option value="radiante"><option value="trovejante">
+  <option value="venenoso">
+</datalist>
+
+<script type="module">
+import OBR, { buildShape, buildText } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+
+/* ---------- constantes e utilitários ---------- */
+const CANAL = "fichas-dnd/roll";
+const UI_KEY = "fichas-dnd/ui";
+const STORE = "fichas-dnd:personagens";
+const ATRIBUTOS = [
+  ["for", "Força"], ["des", "Destreza"], ["con", "Constituição"],
+  ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
+];
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inteiro = (v, padrao = 0) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : padrao; };
+const modificador = (valor) => Math.floor((valor - 10) / 2);
+const sinal = (n) => (n >= 0 ? "+" : "−") + Math.abs(n);
+const $ = (sel) => document.querySelector(sel);
+
+/* ---------- estado ---------- */
+let personagens = carregar();
+let abertoId = null;
+let aba = "fichas";
+let modo = "normal"; // normal | adv | dis (volta para normal depois de cada rolagem)
+let salaId = "sala";
+let nomeJogador = "Jogador";
+let timerSync = null;
+
+const view = $("#view");
+
+function novoPersonagem() {
+  return {
+    id: uid(), name: "Novo personagem", ac: 10, hp: 10, hpMax: 10, prof: 2,
+    abil: { for: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
+    saves: {}, attacks: [], tokenId: null
+  };
+}
+
+function normalizar(c) {
+  const base = novoPersonagem();
+  return {
+    ...base, ...c,
+    abil: { ...base.abil, ...(c.abil || {}) },
+    saves: { ...(c.saves || {}) },
+    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, damage: [], ...a }))
+  };
+}
+
+function carregar() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(STORE) || "[]");
+    return Array.isArray(lista) ? lista.map(normalizar) : [];
+  } catch (e) { return []; }
+}
+function salvar() { localStorage.setItem(STORE, JSON.stringify(personagens)); }
+const atual = () => personagens.find((p) => p.id === abertoId);
+
+let avisoTimer;
+function aviso(texto) {
+  const el = $("#toast");
+  el.textContent = texto;
+  el.classList.add("on");
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => el.classList.remove("on"), 4500);
+}
+
+/* ---------- dados ---------- */
+function dado(faces) {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return (a[0] % faces) + 1;
+}
+
+// Lê expressões como "1d8+3", "2d6+1d4+2" ou "1d10-1".
+function lerExpressao(texto) {
+  const s = String(texto).replace(/\s+/g, "").replace(/−/g, "-");
+  if (!s) return null;
+  const termos = s.match(/[+-]?[^+-]+/g);
+  if (!termos || termos.join("") !== s) return null;
+  const saida = [];
+  for (const t of termos) {
+    const m = t.match(/^([+-]?)(?:(\d*)d(\d+)|(\d+))$/i);
+    if (!m) return null;
+    const sgn = m[1] === "-" ? -1 : 1;
+    if (m[3]) {
+      const qtd = m[2] === "" ? 1 : parseInt(m[2], 10);
+      const faces = parseInt(m[3], 10);
+      if (qtd < 1 || qtd > 50 || faces < 2 || faces > 1000) return null;
+      saida.push({ sgn, qtd, faces });
+    } else {
+      saida.push({ sgn, fixo: parseInt(m[4], 10) });
+    }
+  }
+  return saida;
+}
+
+// No crítico, a quantidade de dados dobra (o bônus fixo não).
+function rolarExpressao(texto, critico) {
+  const termos = lerExpressao(texto);
+  if (!termos) return null;
+  let total = 0;
+  const partes = [];
+  for (const t of termos) {
+    if (t.faces) {
+      const qtd = critico ? t.qtd * 2 : t.qtd;
+      const sorteios = Array.from({ length: qtd }, () => dado(t.faces));
+      total += t.sgn * sorteios.reduce((a, b) => a + b, 0);
+      partes.push(`${t.sgn < 0 ? "-" : "+"}${qtd}d${t.faces}[${sorteios.join(",")}]`);
+    } else {
+      total += t.sgn * t.fixo;
+      partes.push(`${t.sgn < 0 ? "-" : "+"}${t.fixo}`);
+    }
+  }
+  return { total, detalhe: partes.join(" ").replace(/^\+/, "") };
+}
+
+function rolarD20(m) {
+  const dados = [dado(20)];
+  if (m !== "normal") dados.push(dado(20));
+  let usado = 0;
+  if (m === "adv" && dados[1] > dados[0]) usado = 1;
+  if (m === "dis" && dados[1] < dados[0]) usado = 1;
+  return { dados, usado, valor: dados[usado] };
+}
+
+async function enviar(rolagem) {
+  rolagem.id = uid();
+  rolagem.t = Date.now();
+  rolagem.player = nomeJogador;
+  try {
+    await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "ALL" });
+  } catch (e) {
+    aviso("Não consegui enviar a rolagem. Abra a extensão dentro de uma sala do Owlbear.");
+  }
+}
+
+function rolagemD20(c, tipo, rotulo, bonus) {
+  const m = modo;
+  const r = rolarD20(m);
+  modo = "normal";
+  marcarModo();
+  return {
+    kind: tipo, label: rotulo, char: c.name, mode: m,
+    d20: r.dados, used: r.usado, mod: bonus, total: r.valor + bonus,
+    crit: r.valor === 20, fumble: r.valor === 1, damage: []
+  };
+}
+
+function rolarTeste(c, chave) {
+  const nome = ATRIBUTOS.find((a) => a[0] === chave)[1];
+  enviar(rolagemD20(c, "check", `Teste de ${nome}`, modificador(c.abil[chave])));
+}
+
+function rolarSalvaguarda(c, chave) {
+  const nome = ATRIBUTOS.find((a) => a[0] === chave)[1];
+  const bonus = modificador(c.abil[chave]) + (c.saves[chave] ? c.prof : 0);
+  enviar(rolagemD20(c, "save", `Salvaguarda de ${nome}`, bonus));
+}
+
+function rolarDanos(a, critico) {
+  const lista = [];
+  for (const d of a.damage) {
+    const r = rolarExpressao(d.dice, critico);
+    if (!r) { aviso(`Dano inválido: "${d.dice}". Use algo como 1d8+3.`); return null; }
+    lista.push({ type: d.type, expr: d.dice, total: r.total, detail: r.detalhe });
+  }
+  return lista;
+}
+
+function atacar(c, i) {
+  const a = c.attacks[i];
+  if (a.damage.some((d) => !lerExpressao(d.dice))) {
+    aviso("Há um dano com expressão inválida. Use algo como 1d8+3.");
+    return;
+  }
+  const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit));
+  // Falha crítica sempre erra, então não rola o dano.
+  if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+  enviar(rolagem);
+}
+
+function soDano(c, i) {
+  const a = c.attacks[i];
+  const danos = rolarDanos(a, false);
+  if (!danos) return;
+  if (!danos.length) { aviso("Esse ataque ainda não tem dano cadastrado."); return; }
+  enviar({
+    kind: "damage", label: `Dano: ${a.name || "sem nome"}`, char: c.name,
+    mode: "normal", d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false, damage: danos
+  });
+}
+
+/* ---------- token: barra de vida e CA ---------- */
+async function limparBarra(c) {
+  const antigos = await OBR.scene.items.getItems(
+    (i) => i.metadata[UI_KEY] && i.metadata[UI_KEY].charId === c.id
+  );
+  if (antigos.length) await OBR.scene.items.deleteItems(antigos.map((i) => i.id));
+}
+
+async function sincronizarToken(c, alto) {
+  if (!c.tokenId) return;
+  try {
+    const [item] = await OBR.scene.items.getItems([c.tokenId]);
+    if (!item) { if (alto) aviso("O token vinculado não está nesta cena."); return; }
+
+    const dpi = await OBR.scene.grid.getDpi();
+    const ehImagem = item.type === "IMAGE";
+    const g = (ehImagem && item.grid) || { dpi, offset: { x: 0, y: 0 } };
+    const f = dpi / (g.dpi || dpi);
+    const largura = (ehImagem ? item.image.width : dpi) * f * Math.abs(item.scale.x);
+    const altura = (ehImagem ? item.image.height : dpi) * f * Math.abs(item.scale.y);
+    const esquerda = item.position.x - ((g.offset && g.offset.x) || 0) * f * item.scale.x;
+    const topo = item.position.y - ((g.offset && g.offset.y) || 0) * f * item.scale.y;
+
+    const alturaBarra = Math.max(dpi * 0.16, 12);
+    const larguraCA = alturaBarra * 2.4;
+    const larguraBarra = Math.max(largura - larguraCA - 2, alturaBarra);
+    const y = topo + altura + 2;
+    const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
+    const corVida = razao > 0.5 ? "#58b368" : razao > 0.25 ? "#e0b13a" : "#d4524a";
+    const meta = { [UI_KEY]: { charId: c.id } };
+
+    const retangulo = (x, w, cor, opac) =>
+      buildShape().shapeType("RECTANGLE").width(w).height(alturaBarra)
+        .position({ x, y }).fillColor(cor).fillOpacity(opac)
+        .strokeColor("#000000").strokeOpacity(0.6).strokeWidth(1)
+        .layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
+        .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta).build();
+
+    const texto = (x, w, conteudo) =>
+      buildText().textType("PLAIN").plainText(conteudo).width(w).height(alturaBarra)
+        .position({ x, y }).fontSize(alturaBarra * 0.68).fontWeight(700)
+        .textAlign("CENTER").textAlignVertical("MIDDLE").padding(0)
+        .fillColor("#ffffff").strokeColor("#000000").strokeWidth(1.5)
+        .layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
+        .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta).build();
+
+    const novos = [retangulo(esquerda, larguraBarra, "#15151c", 0.9)];
+    if (razao > 0) novos.push(retangulo(esquerda, larguraBarra * razao, corVida, 1));
+    novos.push(texto(esquerda, larguraBarra, `${c.hp}/${c.hpMax}`));
+    novos.push(retangulo(esquerda + larguraBarra + 2, larguraCA, "#2f5fa8", 1));
+    novos.push(texto(esquerda + larguraBarra + 2, larguraCA, `CA ${c.ac}`));
+
+    await limparBarra(c);
+    await OBR.scene.items.addItems(novos);
+  } catch (e) {
+    if (alto) aviso("Não consegui atualizar o token: " + (e.message || e));
+  }
+}
+
+function agendarSync() {
+  clearTimeout(timerSync);
+  const c = atual();
+  if (!c || !c.tokenId) return;
+  timerSync = setTimeout(() => sincronizarToken(c, false), 500);
+}
+
+async function vincular(c) {
+  try {
+    const sel = await OBR.player.getSelection();
+    if (!sel || sel.length !== 1) { aviso("Selecione exatamente um token no mapa."); return; }
+    const [item] = await OBR.scene.items.getItems(sel);
+    if (!item) { aviso("Não encontrei o token selecionado."); return; }
+    if (c.tokenId && c.tokenId !== item.id) await limparBarra(c);
+    c.tokenId = item.id;
+    salvar();
+    await sincronizarToken(c, true);
+    renderEditor();
+  } catch (e) {
+    aviso("Não deu para vincular: " + (e.message || e));
+  }
+}
+
+async function desvincular(c) {
+  try { await limparBarra(c); } catch (e) { /* cena fechada */ }
+  c.tokenId = null;
+  salvar();
+  renderEditor();
+}
+
+/* ---------- telas ---------- */
+function render() {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === aba));
+  if (aba === "hist") return renderHistorico();
+  return abertoId && atual() ? renderEditor() : renderLista();
+}
+
+function renderLista() {
+  abertoId = null;
+  view.innerHTML = `
+    <div class="top"><h2 style="margin:0">Seus personagens</h2>
+      <button class="primary" data-act="novo">Novo personagem</button></div>
+    ${personagens.length ? `<div class="cards">${personagens.map((p) => `
+      <button class="ficha" data-act="abrir:${p.id}">
+        <b>${esc(p.name)}</b>
+        <span class="stats">PV ${p.hp}/${p.hpMax}, CA ${p.ac}</span>
+      </button>`).join("")}</div>`
+    : `<div class="vazio">Nenhum personagem ainda.<br>Crie o primeiro para começar a rolar dados.</div>`}`;
+}
+
+function renderEditor() {
+  const c = atual();
+  if (!c) return renderLista();
+  const rolagem = view.scrollTop;
+  view.innerHTML = `
+    <div class="top">
+      <button class="ghost" data-act="voltar">‹ Personagens</button>
+      <div class="seg" role="group" aria-label="Modo da próxima rolagem">
+        <button data-act="modo:normal">Normal</button>
+        <button data-act="modo:adv">Vantagem</button>
+        <button data-act="modo:dis">Desvantagem</button>
+      </div>
+    </div>
+
+    <section>
+      <div class="row">
+        <label class="grow">Nome<input data-path="name" value="${esc(c.name)}"></label>
+        <label class="s">CA<input type="number" data-path="ac" value="${c.ac}"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="hpbar" aria-label="Pontos de vida"><i></i><span></span></div>
+      <div class="grid3">
+        <label>PV atuais<input type="number" data-path="hp" value="${c.hp}"></label>
+        <label>PV máximos<input type="number" data-path="hpMax" value="${c.hpMax}"></label>
+        <label>Bônus de prof.<input type="number" data-path="prof" value="${c.prof}"></label>
+      </div>
+      <div class="row center">
+        <input id="valor" type="number" min="0" placeholder="Valor" aria-label="Valor de dano ou cura">
+        <button data-act="dano">Dano</button>
+        <button data-act="cura">Cura</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Token no mapa</h2>
+      ${c.tokenId
+        ? `<p class="mute">A barra de vida e a CA aparecem no token vinculado.</p>
+           <div class="row"><button data-act="resync">Atualizar barra</button>
+           <button data-act="desvincular">Desvincular</button></div>`
+        : `<p class="mute">Selecione um token no mapa e clique em vincular.</p>
+           <button data-act="vincular">Vincular ao token selecionado</button>`}
+    </section>
+
+    <section>
+      <h2>Atributos</h2>
+      <div class="tabela">
+        <div class="abil-h"><span></span><span>Valor</span><span></span><span>Teste</span><span>Prof.</span><span>Salvaguarda</span></div>
+        ${ATRIBUTOS.map(([k, nome]) => `
+        <div class="abil">
+          <span>${nome}</span>
+          <input class="score" type="number" data-path="abil.${k}" value="${c.abil[k]}" aria-label="Valor de ${nome}">
+          <span class="mod" data-mod="${k}"></span>
+          <button class="roll" data-act="teste:${k}" data-teste="${k}"></button>
+          <input type="checkbox" data-path="saves.${k}" ${c.saves[k] ? "checked" : ""} aria-label="Proficiente em salvaguarda de ${nome}">
+          <button class="roll" data-act="salv:${k}" data-salv="${k}"></button>
+        </div>`).join("")}
+      </div>
+    </section>
+
+    <section>
+      <div class="top"><h2 style="margin:0">Ataques</h2><button data-act="novo-ataque">Novo ataque</button></div>
+      ${c.attacks.length ? "" : `<p class="mute">Nenhum ataque ainda.</p>`}
+      ${c.attacks.map((a, i) => `
+      <div class="atk">
+        <div class="row">
+          <label class="grow">Nome<input data-path="attacks.${i}.name" value="${esc(a.name)}" placeholder="Espada longa"></label>
+          <label class="hit">Acerto<input type="number" data-path="attacks.${i}.hit" value="${inteiro(a.hit)}"></label>
+          <button class="x" data-act="del-ataque:${i}" aria-label="Remover ataque">✕</button>
+        </div>
+        ${a.damage.map((d, j) => `
+        <div class="dmg">
+          <input data-path="attacks.${i}.damage.${j}.dice" value="${esc(d.dice)}" placeholder="1d8+3" aria-label="Dados de dano">
+          <input list="tipos" data-path="attacks.${i}.damage.${j}.type" value="${esc(d.type)}" placeholder="Tipo" aria-label="Tipo de dano">
+          <button class="x" data-act="del-dano:${i}:${j}" aria-label="Remover dano">✕</button>
+        </div>`).join("")}
+        <div class="row center">
+          <button data-act="novo-dano:${i}">Novo tipo de dano</button>
+          <span class="grow"></span>
+          <button data-act="so-dano:${i}">Só dano</button>
+          <button class="primary" data-act="atacar:${i}">Atacar</button>
+        </div>
+      </div>`).join("")}
+    </section>
+
+    <section>
+      <button class="danger" data-act="excluir">Excluir personagem</button>
+    </section>`;
+  view.scrollTop = rolagem;
+  atualizarDerivados();
+  marcarModo();
+}
+
+function marcarModo() {
+  document.querySelectorAll("[data-act^='modo:']").forEach((b) =>
+    b.classList.toggle("on", b.dataset.act === "modo:" + modo));
+}
+
+function atualizarDerivados() {
+  const c = atual();
+  if (!c) return;
+  for (const [k] of ATRIBUTOS) {
+    const m = modificador(c.abil[k]);
+    const salv = m + (c.saves[k] ? c.prof : 0);
+    const set = (sel, txt) => { const el = view.querySelector(sel); if (el) el.textContent = txt; };
+    set(`[data-mod="${k}"]`, sinal(m));
+    set(`[data-teste="${k}"]`, `Teste ${sinal(m)}`);
+    set(`[data-salv="${k}"]`, `Salv. ${sinal(salv)}`);
+  }
+  const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
+  const barra = view.querySelector(".hpbar i");
+  const txt = view.querySelector(".hpbar span");
+  if (barra) {
+    barra.style.width = razao * 100 + "%";
+    barra.style.background = razao > 0.5 ? "var(--ok)" : razao > 0.25 ? "var(--warn)" : "var(--bad)";
+  }
+  if (txt) txt.textContent = `${c.hp} / ${c.hpMax}`;
+}
+
+function mudarVida(c, valor) {
+  c.hp = Math.max(0, Math.min(c.hpMax, valor));
+  salvar();
+  const campo = view.querySelector('[data-path="hp"]');
+  if (campo) campo.value = c.hp;
+  atualizarDerivados();
+  agendarSync();
+}
+
+/* ---------- histórico ---------- */
+const chaveHist = () => "fichas-dnd:hist:" + salaId;
+function lerHist() {
+  try { return JSON.parse(localStorage.getItem(chaveHist()) || "[]"); } catch (e) { return []; }
+}
+
+function contaHTML(r) {
+  let s = "";
+  if (r.d20) {
+    const dados = r.d20.map((v, i) => (i === r.used ? `<b>${v}</b>` : `<s>${v}</s>`)).join(" / ");
+    const tag = r.mode === "adv" ? " com vantagem" : r.mode === "dis" ? " com desvantagem" : "";
+    s += `<div class="calc">d20${tag} [${dados}] ${sinal(r.mod)} = <strong>${r.total}</strong>`;
+    if (r.kind === "attack" && r.crit) s += ` <em class="g">crítico</em>`;
+    if (r.kind === "attack" && r.fumble) s += ` <em class="r">falha crítica</em>`;
+    s += `</div>`;
+  }
+  for (const d of r.damage || []) {
+    s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")} <span class="mute">(${esc(d.detail || d.expr)})</span></div>`;
+  }
+  return s;
+}
+
+function renderHistorico() {
+  const lista = lerHist().slice().reverse();
+  view.innerHTML = `
+    <div class="top"><h2 style="margin:0">Histórico de rolagens</h2>
+      ${lista.length ? `<button data-act="limpar-hist">Limpar</button>` : ""}</div>
+    ${lista.length ? lista.map((r) => `
+      <article class="h">
+        <div class="who"><b>${esc(r.char)}</b><span class="pl">${esc(r.player)}</span>
+          <time>${new Date(r.t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time></div>
+        <div class="what">${esc(r.label)}</div>
+        ${contaHTML(r)}
+      </article>`).join("")
+    : `<div class="vazio">Nenhuma rolagem ainda.<br>Elas aparecem aqui assim que alguém rolar.</div>`}
+    ${lista.length ? `<p class="mute" style="font-size:12px">O histórico fica salvo neste navegador e mostra as rolagens vistas enquanto a sala estava aberta.</p>` : ""}`;
+}
+
+window.addEventListener("storage", (e) => {
+  if (aba === "hist" && e.key === chaveHist()) renderHistorico();
+});
+
+/* ---------- eventos ---------- */
+function definirCaminho(obj, caminho, valor) {
+  const partes = caminho.split(".");
+  let alvo = obj;
+  for (let i = 0; i < partes.length - 1; i++) alvo = alvo[partes[i]];
+  alvo[partes[partes.length - 1]] = valor;
+}
+
+view.addEventListener("input", (e) => {
+  const caminho = e.target.dataset && e.target.dataset.path;
+  const c = atual();
+  if (!caminho || !c) return;
+  let valor;
+  if (e.target.type === "checkbox") valor = e.target.checked;
+  else if (e.target.type === "number") valor = inteiro(e.target.value, 0);
+  else valor = e.target.value;
+  definirCaminho(c, caminho, valor);
+  salvar();
+  atualizarDerivados();
+  agendarSync();
+});
+
+let confirmaExcluir = null;
+
+document.addEventListener("click", (e) => {
+  const aba_ = e.target.closest("[data-tab]");
+  if (aba_) { aba = aba_.dataset.tab; render(); return; }
+
+  const botao = e.target.closest("[data-act]");
+  if (!botao) return;
+  const [acao, a, b] = botao.dataset.act.split(":");
+  const c = atual();
+
+  switch (acao) {
+    case "novo": {
+      const p = novoPersonagem();
+      personagens.push(p); salvar(); abertoId = p.id; renderEditor(); break;
+    }
+    case "abrir": abertoId = a; renderEditor(); break;
+    case "voltar": abertoId = null; renderLista(); break;
+    case "modo": modo = a; marcarModo(); break;
+    case "dano": {
+      const v = inteiro($("#valor").value, 0);
+      if (c && v > 0) mudarVida(c, c.hp - v);
+      $("#valor").value = ""; break;
+    }
+    case "cura": {
+      const v = inteiro($("#valor").value, 0);
+      if (c && v > 0) mudarVida(c, c.hp + v);
+      $("#valor").value = ""; break;
+    }
+    case "vincular": if (c) vincular(c); break;
+    case "desvincular": if (c) desvincular(c); break;
+    case "resync": if (c) sincronizarToken(c, true); break;
+    case "teste": if (c) rolarTeste(c, a); break;
+    case "salv": if (c) rolarSalvaguarda(c, a); break;
+    case "atacar": if (c) atacar(c, inteiro(a)); break;
+    case "so-dano": if (c) soDano(c, inteiro(a)); break;
+    case "novo-ataque":
+      c.attacks.push({ name: "", hit: 0, damage: [{ dice: "1d8", type: "" }] });
+      salvar(); renderEditor(); break;
+    case "del-ataque":
+      c.attacks.splice(inteiro(a), 1); salvar(); renderEditor(); break;
+    case "novo-dano":
+      c.attacks[inteiro(a)].damage.push({ dice: "1d6", type: "" });
+      salvar(); renderEditor(); break;
+    case "del-dano":
+      c.attacks[inteiro(a)].damage.splice(inteiro(b), 1); salvar(); renderEditor(); break;
+    case "excluir":
+      // Sem janela de confirmação (o Owlbear bloqueia): clicar duas vezes.
+      if (confirmaExcluir === c.id) {
+        limparBarra(c).catch(() => {});
+        personagens = personagens.filter((p) => p.id !== c.id);
+        salvar(); abertoId = null; confirmaExcluir = null; renderLista();
+      } else {
+        confirmaExcluir = c.id;
+        botao.textContent = "Clique de novo para excluir";
+        setTimeout(() => { confirmaExcluir = null; if (botao.isConnected) botao.textContent = "Excluir personagem"; }, 4000);
+      }
+      break;
+    case "limpar-hist":
+      localStorage.removeItem(chaveHist()); renderHistorico(); break;
+  }
+});
+
+/* ---------- início ---------- */
+render();
+OBR.onReady(async () => {
+  salaId = OBR.room.id;
+  try { nomeJogador = (await OBR.player.getName()) || "Jogador"; } catch (e) { /* mantém o padrão */ }
+  if (aba === "hist") renderHistorico();
+});
+</script>
+</body>
+</html>
