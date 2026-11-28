@@ -35,6 +35,38 @@ async function mostrarAnimacao(rolagem) {
 OBR.onReady(() => {
   const chave = "fichas-dnd:hist:" + OBR.room.id;
 
+  // Botão direito num token: adicionar/remover da iniciativa (funciona sem ficha).
+  const INIT_KEY = "fichas-dnd/iniciativa";
+  const base = [
+    { key: "type", value: "IMAGE" },
+    { key: "layer", value: "MAP", operator: "!=" }
+  ];
+  OBR.contextMenu.create({
+    id: "fichas-dnd/menu-iniciativa",
+    icons: [
+      {
+        icon: "/icon.svg",
+        label: "Adicionar à iniciativa",
+        filter: { every: [...base, { key: ["metadata", INIT_KEY], value: undefined }], permissions: ["UPDATE"] }
+      },
+      {
+        icon: "/icon.svg",
+        label: "Remover da iniciativa",
+        filter: { every: [...base, { key: ["metadata", INIT_KEY], value: undefined, operator: "!=" }], permissions: ["UPDATE"] }
+      }
+    ],
+    onClick(contexto) {
+      const jaTem = contexto.items.every((i) => i.metadata[INIT_KEY] !== undefined);
+      const agora = Date.now();
+      return OBR.scene.items.updateItems(contexto.items, (itens) => {
+        itens.forEach((item, n) => {
+          if (jaTem) delete item.metadata[INIT_KEY];
+          else item.metadata[INIT_KEY] = { valor: 0, t: agora + n };
+        });
+      });
+    }
+  });
+
   OBR.broadcast.onMessage(CANAL, (evento) => {
     const rolagem = evento.data;
     if (!rolagem || typeof rolagem !== "object") return;

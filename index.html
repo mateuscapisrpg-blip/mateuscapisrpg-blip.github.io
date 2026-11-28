@@ -127,6 +127,28 @@
   .dados { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .dados button { padding: 11px 0; font-weight: 650; }
 
+  /* iniciativa */
+  .dir { display: flex; align-items: center; gap: 10px; flex: none; }
+  .btn-ini { padding: 8px 10px; font-weight: 650; white-space: nowrap; }
+  .rodada { color: var(--gold); font-weight: 650; margin-top: 2px; }
+  .ini {
+    display: grid; grid-template-columns: 44px 1fr 66px auto; gap: 10px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-bottom: 6px;
+  }
+  .ini.ativa { border-color: var(--gold); background: var(--raise); }
+  .ini.oculto { opacity: .8; border-style: dashed; }
+  .ini .tok { width: 44px; height: 44px; padding: 0; border-radius: 50%; overflow: hidden; position: relative; background: #101016; }
+  .ini .tok img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ini .tok:not(:disabled):hover::after {
+    content: "✕"; position: absolute; inset: 0; display: grid; place-items: center;
+    background: rgba(0, 0, 0, .6); color: #fff; font-size: 18px;
+  }
+  .ini .tok:disabled { cursor: default; }
+  .ini .nm { display: grid; min-width: 0; }
+  .ini .nm b { overflow-wrap: anywhere; }
+  .ini .tag { font-size: 11px; color: var(--mute); }
+  .ini .val { text-align: center; font-weight: 700; font-size: 16px; }
+
   /* histórico */
   .h { padding: 10px 12px; background: var(--panel); border-radius: 10px; margin-bottom: 8px; }
   .h .who { display: flex; gap: 8px; align-items: baseline; }
@@ -152,6 +174,7 @@
   <nav>
     <button data-tab="fichas">Personagens</button>
     <button data-tab="hist">Histórico</button>
+    <button data-tab="ini">Iniciativa</button>
   </nav>
   <main id="view"></main>
 </div>
@@ -173,6 +196,8 @@ const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, C
 const CANAL = "fichas-dnd/roll";
 const UI_KEY = "fichas-dnd/ui";
 const STORE = "fichas-dnd:personagens";
+const INIT_KEY = "fichas-dnd/iniciativa"; // guardado em cada token: { valor, t }
+const TURNO_KEY = "fichas-dnd/turno";      // guardado na cena: { round, activeId }
 const ATRIBUTOS = [
   ["for", "Força"], ["des", "Destreza"], ["con", "Constituição"],
   ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
@@ -201,7 +226,7 @@ const view = $("#view");
 
 function novoPersonagem() {
   return {
-    id: uid(), name: "Novo personagem", ac: 10, hp: 10, hpMax: 10, prof: 2,
+    id: uid(), name: "Novo personagem", ac: 10, hp: 10, hpMax: 10, prof: 2, iniMod: 0,
     abil: { for: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
     saves: {}, attacks: [], tokenId: null
   };
@@ -513,6 +538,7 @@ async function desvincular(c) {
 function render() {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === aba));
   if (aba === "hist") return renderHistorico();
+  if (aba === "ini") return renderIniciativa(true);
   return abertoId && atual() ? renderFicha() : renderLista();
 }
 
@@ -562,9 +588,12 @@ function htmlResumo(c) {
     ${barraTopo()}
     <div class="cabeca">
       <h1 class="nome">${esc(c.name)}</h1>
+      <div class="dir">
+      <button class="btn-ini" data-act="iniciativa" data-ini-btn></button>
       <div class="ca" role="img" aria-label="Classe de armadura ${c.ac}">
         <svg viewBox="0 0 100 112" aria-hidden="true"><path d="M8 14 L50 4 L92 14 L92 56 C92 86 70 102 50 108 C30 102 8 86 8 56 Z"/></svg>
         <span>${c.ac}</span>
+      </div>
       </div>
     </div>
 
@@ -633,6 +662,7 @@ function htmlEdicao(c) {
         <label>PV atuais<input type="number" data-path="hp" value="${c.hp}"></label>
         <label>PV máximos<input type="number" data-path="hpMax" value="${c.hpMax}"></label>
         <label>Bônus de prof.<input type="number" data-path="prof" value="${c.prof}"></label>
+        <label>Mod. extra de iniciativa<input type="number" data-path="iniMod" value="${c.iniMod}"></label>
       </div>
     </section>
 
@@ -708,6 +738,7 @@ function atualizarDerivados() {
     barra.style.background = razao > 0.5 ? "var(--ok)" : razao > 0.25 ? "var(--warn)" : "var(--bad)";
   }
   set(".hpbar span", `${c.hp} / ${c.hpMax}`);
+  set("[data-ini-btn]", `Iniciativa ${sinal(modificador(c.abil.des) + inteiro(c.iniMod))}`);
 }
 
 // Aceita um número ("7") ou dados ("1d8+3"). Com dados, rola, mostra para a mesa e aplica.
@@ -838,6 +869,13 @@ document.addEventListener("click", (e) => {
     case "atacar": if (c) atacar(c, inteiro(a)); break;
     case "so-dano": if (c) soDano(c, inteiro(a)); break;
     case "dado": if (c) rolarLivre(c, inteiro(a)); break;
+    case "iniciativa": if (c) rolarIniciativa(c); break;
+    case "ini-rem": removerDaIniciativa(a); break;
+    case "ini-olho": alternarVisibilidade(a); break;
+    case "ini-prox": mudarTurno(1); break;
+    case "ini-ant": mudarTurno(-1); break;
+    case "ini-zerar": zerarRodadas(); break;
+    case "ini-limpar": limparIniciativa(); break;
     case "novo-ataque":
       c.attacks.push({ name: "", hit: 0, damage: [{ dice: "1d8", type: "" }] });
       salvar(); renderFicha(); break;
@@ -865,12 +903,200 @@ document.addEventListener("click", (e) => {
   }
 });
 
+/* ---------- iniciativa ---------- */
+let souGM = false;
+let meuId = null;
+let cenaPronta = false;
+let itensIni = [];
+let turno = { round: 0, activeId: null };
+let desligarCena = [];
+let iniPendente = false;
+let confirmaLimpar = false;
+
+const lerTurno = (meta) => {
+  const t = meta && meta[TURNO_KEY];
+  return t ? { round: inteiro(t.round), activeId: t.activeId || null } : { round: 0, activeId: null };
+};
+
+// A lista é montada a partir dos tokens que têm iniciativa. Token invisível não
+// aparece para jogadores: só o mestre vê, e pode revelar.
+function listaOrdenada() {
+  return itensIni
+    .filter((i) => souGM || i.visible !== false)
+    .map((i) => ({
+      id: i.id,
+      nome: i.name || "Sem nome",
+      img: i.image && i.image.url,
+      valor: inteiro(i.metadata[INIT_KEY].valor, 0),
+      t: i.metadata[INIT_KEY].t || 0,
+      oculto: i.visible === false,
+      meu: i.createdUserId === meuId
+    }))
+    .sort((a, b) => b.valor - a.valor || a.t - b.t);
+}
+
+function renderIniciativa(forcar) {
+  if (aba !== "ini") return;
+  const foco = document.activeElement;
+  // Não refaz a tela enquanto alguém digita num campo, para não perder o cursor.
+  if (!forcar && foco && view.contains(foco) && foco.tagName === "INPUT") { iniPendente = true; return; }
+  iniPendente = false;
+
+  if (!cenaPronta) {
+    view.innerHTML = `<div class="vazio">Abra uma cena para usar a iniciativa.</div>`;
+    return;
+  }
+  const lista = listaOrdenada();
+  const rodada = turno.round > 0 ? `Rodada ${turno.round}` : "Combate não iniciado";
+  view.innerHTML = `
+    <div class="top">
+      <div><h2 style="margin:0">Iniciativa</h2><div class="rodada">${rodada}</div></div>
+      ${souGM ? `<div class="row center">
+        <button data-act="ini-ant" aria-label="Turno anterior">‹</button>
+        <button class="primary" data-act="ini-prox">Próximo turno</button></div>` : ""}
+    </div>
+    ${souGM ? `<div class="row center" style="margin-bottom:12px">
+      <button data-act="ini-zerar">Zerar rodadas</button>
+      <button class="danger" data-act="ini-limpar">${confirmaLimpar ? "Clique de novo para limpar" : "Limpar lista"}</button>
+    </div>` : ""}
+    ${lista.length ? lista.map((e) => {
+      const pode = souGM || e.meu;
+      return `
+      <div class="ini ${e.id === turno.activeId ? "ativa" : ""} ${e.oculto ? "oculto" : ""}">
+        <button class="tok" data-act="ini-rem:${e.id}" ${pode ? "" : "disabled"}
+          title="Remover da iniciativa" aria-label="Remover ${esc(e.nome)} da iniciativa">
+          ${e.img ? `<img src="${esc(e.img)}" alt="">` : `<span>?</span>`}</button>
+        <div class="nm"><b>${esc(e.nome)}</b>${e.oculto ? `<span class="tag">Oculto para os jogadores</span>` : ""}</div>
+        <input class="val" type="number" data-ini="${e.id}" value="${e.valor}" ${pode ? "" : "disabled"}
+          aria-label="Iniciativa de ${esc(e.nome)}">
+        ${souGM ? `<button data-act="ini-olho:${e.id}">${e.oculto ? "Revelar" : "Ocultar"}</button>` : ""}
+      </div>`;
+    }).join("")
+    : `<div class="vazio">Ninguém na iniciativa ainda.<br>Clique com o botão direito em um token e escolha
+       "Adicionar à iniciativa", ou role a iniciativa pela ficha.</div>`}`;
+}
+
+async function alterarTokens(ids, fn) {
+  try {
+    await OBR.scene.items.updateItems(ids, fn);
+  } catch (e) {
+    aviso("Não consegui alterar a iniciativa: " + (e.message || e));
+  }
+}
+
+const setValorIniciativa = (id, valor) => alterarTokens([id], (its) => {
+  if (its[0]) its[0].metadata[INIT_KEY] = { ...its[0].metadata[INIT_KEY], valor };
+});
+const removerDaIniciativa = (id) => alterarTokens([id], (its) => {
+  if (its[0]) delete its[0].metadata[INIT_KEY];
+});
+const alternarVisibilidade = (id) => alterarTokens([id], (its) => {
+  if (its[0]) its[0].visible = !its[0].visible;
+});
+
+async function gravarTurno(round, activeId) {
+  try {
+    await OBR.scene.setMetadata({ [TURNO_KEY]: { round, activeId } });
+  } catch (e) {
+    aviso("Só o mestre pode mudar o turno.");
+  }
+}
+
+function mudarTurno(direcao) {
+  const lista = listaOrdenada();
+  if (!lista.length) { aviso("A iniciativa está vazia."); return; }
+  let { round, activeId } = turno;
+  let idx = lista.findIndex((e) => e.id === activeId);
+  if (direcao > 0) {
+    if (round === 0 || idx < 0) { round = Math.max(round, 1); idx = 0; }
+    else if (idx + 1 >= lista.length) { round += 1; idx = 0; }
+    else idx += 1;
+  } else {
+    if (round === 0 || idx < 0) return;
+    if (idx === 0) { if (round > 1) { round -= 1; idx = lista.length - 1; } }
+    else idx -= 1;
+  }
+  gravarTurno(round, lista[idx].id);
+}
+
+const zerarRodadas = () => gravarTurno(0, null);
+
+function limparIniciativa() {
+  if (!confirmaLimpar) {
+    confirmaLimpar = true;
+    renderIniciativa(true);
+    setTimeout(() => { confirmaLimpar = false; renderIniciativa(true); }, 4000);
+    return;
+  }
+  confirmaLimpar = false;
+  alterarTokens(itensIni.map((i) => i.id), (its) => its.forEach((i) => delete i.metadata[INIT_KEY]));
+  gravarTurno(0, null);
+}
+
+// Botão da ficha: rola Destreza + modificador, põe o token na lista com o valor.
+async function rolarIniciativa(c) {
+  const bonus = modificador(c.abil.des) + inteiro(c.iniMod);
+  const rolagem = rolagemD20(c, "check", "Iniciativa", bonus);
+  enviar(rolagem);
+  if (!c.tokenId) {
+    aviso("Rolei a iniciativa, mas esta ficha não tem token. Vincule um token em \"Editar ficha\" para entrar na lista.");
+    return;
+  }
+  await alterarTokens([c.tokenId], (its) => {
+    const it = its[0];
+    if (!it) return;
+    const antes = it.metadata[INIT_KEY];
+    it.metadata[INIT_KEY] = { valor: rolagem.total, t: antes ? antes.t : Date.now() };
+  });
+}
+
+view.addEventListener("change", (e) => {
+  const id = e.target.dataset && e.target.dataset.ini;
+  if (!id) return;
+  setValorIniciativa(id, inteiro(e.target.value, 0));
+  e.target.blur();
+});
+view.addEventListener("focusout", () => {
+  setTimeout(() => { if (iniPendente) renderIniciativa(true); }, 0);
+});
+
+async function ligarCena() {
+  cenaPronta = true;
+  desligarCena.forEach((f) => f());
+  desligarCena = [];
+  try {
+    itensIni = await OBR.scene.items.getItems((i) => i.metadata[INIT_KEY] !== undefined);
+    turno = lerTurno(await OBR.scene.getMetadata());
+  } catch (e) { /* cena ainda carregando */ }
+  desligarCena.push(OBR.scene.items.onChange((items) => {
+    itensIni = items.filter((i) => i.metadata[INIT_KEY] !== undefined);
+    renderIniciativa(false);
+  }));
+  desligarCena.push(OBR.scene.onMetadataChange((meta) => {
+    turno = lerTurno(meta);
+    renderIniciativa(false);
+  }));
+  renderIniciativa(false);
+}
+
 /* ---------- início ---------- */
 render();
 OBR.onReady(async () => {
   salaId = OBR.room.id;
+  meuId = OBR.player.id;
   try { nomeJogador = (await OBR.player.getName()) || "Jogador"; } catch (e) { /* mantém o padrão */ }
+  try { souGM = (await OBR.player.getRole()) === "GM"; } catch (e) { /* mantém jogador */ }
+  OBR.player.onChange((jogador) => {
+    const gm = jogador.role === "GM";
+    if (gm !== souGM) { souGM = gm; renderIniciativa(true); }
+  });
+  OBR.scene.onReadyChange((pronta) => {
+    if (pronta) ligarCena();
+    else { cenaPronta = false; itensIni = []; desligarCena.forEach((f) => f()); desligarCena = []; renderIniciativa(true); }
+  });
+  try { if (await OBR.scene.isReady()) await ligarCena(); } catch (e) { /* sem cena */ }
   if (aba === "hist") renderHistorico();
+  if (aba === "ini") renderIniciativa(true);
 });
 </script>
 </body>
