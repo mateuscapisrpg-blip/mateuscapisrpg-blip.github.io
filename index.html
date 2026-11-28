@@ -149,6 +149,24 @@
   .ini .tag { font-size: 11px; color: var(--mute); }
   .ini .val { text-align: center; font-weight: 700; font-size: 16px; }
 
+  /* abas do mestre */
+  nav { overflow-x: auto; }
+  nav button { padding: 8px 9px; font-size: 13px; white-space: nowrap; }
+  nav button[hidden] { display: none; }
+  .miniatura { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #101016; flex: none; display: grid; place-items: center; color: var(--mute); }
+  .mcard { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .mcard .info { display: grid; flex: 1; min-width: 0; }
+  .mcard .info b { overflow-wrap: anywhere; }
+  .mcard .bt { display: flex; gap: 6px; flex: none; }
+  .inst { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .inst .nome { font-size: 17px; }
+  .inst .cabeca { margin-bottom: 10px; }
+  .ca.pequeno { width: 38px; height: 43px; }
+  .ca.pequeno span { font-size: 15px; padding-bottom: 4px; }
+  .checks { display: grid; gap: 6px; margin-bottom: 10px; }
+  label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text); }
+  label.chk input { width: 18px; margin: 0; }
+
   /* histórico */
   .h { padding: 10px 12px; background: var(--panel); border-radius: 10px; margin-bottom: 8px; }
   .h .who { display: flex; gap: 8px; align-items: baseline; }
@@ -175,6 +193,8 @@
     <button data-tab="fichas">Personagens</button>
     <button data-tab="hist">Histórico</button>
     <button data-tab="ini">Iniciativa</button>
+    <button data-tab="bib" data-gm hidden>Biblioteca</button>
+    <button data-tab="cb" data-gm hidden>Combate</button>
   </nav>
   <main id="view"></main>
 </div>
@@ -189,7 +209,7 @@
 <script type="module">
 import OBR, * as SDK from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
 
-const { buildShape, buildText, buildPath } = SDK;
+const { buildShape, buildText, buildPath, buildImage } = SDK;
 const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, CLOSE: 5 };
 
 /* ---------- constantes e utilitários ---------- */
@@ -203,6 +223,8 @@ const ATRIBUTOS = [
   ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
 ];
 const DADOS_LIVRES = [4, 6, 8, 10, 12, 20, 100];
+const MON_STORE = "fichas-dnd:monstros";   // biblioteca de monstros (navegador do mestre)
+const MON_KEY = "fichas-dnd/monstro";      // no token da instância: { iid }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -319,12 +341,32 @@ function rolarDado(faces, m) {
   return { dados, usado, valor: dados[usado] };
 }
 
-async function enviar(rolagem) {
+// Versão da rolagem de monstro que os jogadores podem ver: só o resultado final.
+function rolagemPublica(r) {
+  return {
+    id: r.id, t: r.t, player: r.player, kind: r.kind, label: r.label, char: r.char,
+    mode: "normal", faces: r.faces || 20, oculto: true,
+    d20: r.d20 ? [r.total] : null, used: 0, mod: 0, total: r.total,
+    crit: false, fumble: false,
+    damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total }))
+  };
+}
+
+// Com "monstro", o mestre vê tudo e os jogadores só recebem a versão pública,
+// e apenas se o mestre ligou "revelar rolagens" naquele monstro.
+async function enviar(rolagem, monstro) {
   rolagem.id = uid();
   rolagem.t = Date.now();
   rolagem.player = nomeJogador;
   try {
-    await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "ALL" });
+    if (monstro) {
+      await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "LOCAL" });
+      if (monstro.revelarRolagens) {
+        await OBR.broadcast.sendMessage(CANAL, rolagemPublica(rolagem), { destination: "REMOTE" });
+      }
+    } else {
+      await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "ALL" });
+    }
   } catch (e) {
     aviso("Não consegui enviar a rolagem. Abra a extensão dentro de uma sala do Owlbear.");
   }
@@ -374,7 +416,7 @@ function rolarDanos(a, critico) {
   return lista;
 }
 
-function atacar(c, i) {
+function atacar(c, i, monstro) {
   const a = c.attacks[i];
   if (a.damage.some((d) => !lerExpressao(d.dice))) {
     aviso("Há um dano com expressão inválida. Use algo como 1d8+3.");
@@ -383,10 +425,10 @@ function atacar(c, i) {
   const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit));
   // Falha crítica sempre erra, então não rola o dano.
   if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
-  enviar(rolagem);
+  enviar(rolagem, monstro);
 }
 
-function soDano(c, i) {
+function soDano(c, i, monstro) {
   const a = c.attacks[i];
   const danos = rolarDanos(a, false);
   if (!danos) return;
@@ -394,7 +436,7 @@ function soDano(c, i) {
   enviar({
     kind: "damage", label: `Dano: ${a.name || "sem nome"}`, char: c.name,
     mode: "normal", d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false, damage: danos
-  });
+  }, monstro);
 }
 
 /* ---------- token: barra de vida (acima) e CA (canto superior direito) ---------- */
@@ -420,10 +462,10 @@ function comandosEscudo(s) {
   ];
 }
 
-async function executarSync(c, alto) {
-  if (!c.tokenId) return;
+async function desenharBarra(e, alto) {
+  if (!e.tokenId) return;
   try {
-    const [item] = await OBR.scene.items.getItems([c.tokenId]);
+    const [item] = await OBR.scene.items.getItems([e.tokenId]);
     if (!item) { if (alto) aviso("O token vinculado não está nesta cena."); return; }
 
     const dpi = await OBR.scene.grid.getDpi();
@@ -435,12 +477,21 @@ async function executarSync(c, alto) {
     const esquerda = item.position.x - ((g.offset && g.offset.x) || 0) * f * item.scale.x;
     const topo = item.position.y - ((g.offset && g.offset.y) || 0) * f * item.scale.y;
 
-    const meta = { [UI_KEY]: { charId: c.id } };
+    const meta = { [UI_KEY]: { charId: e.id } };
     const baseZ = Date.now();
     let ordem = 0;
+    // "jogador": barra normal. "gm": só o mestre vê (nunca vira visível sozinha).
+    // "publico": só a barra, sem números, e acompanha a visibilidade do token.
+    let variante = "jogador";
     const comum = (b) => {
-      b.layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
-        .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta);
+      b.layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true).metadata(meta);
+      if (variante === "gm") {
+        b.disableAttachmentBehavior(["ROTATION", "SCALE", "VISIBLE"]).visible(false);
+      } else if (variante === "publico") {
+        b.disableAttachmentBehavior(["ROTATION", "SCALE"]).visible(item.visible !== false);
+      } else {
+        b.disableAttachmentBehavior(["ROTATION", "SCALE"]);
+      }
       // Ordem de empilhamento explícita: o que é criado depois fica na frente.
       if (typeof b.disableAutoZIndex === "function") b.disableAutoZIndex(true);
       if (typeof b.zIndex === "function") b.zIndex(baseZ + ordem++);
@@ -461,48 +512,60 @@ async function executarSync(c, alto) {
         .textAlign("CENTER").textAlignVertical("MIDDLE").padding(0)
         .fillColor("#ffffff").fillOpacity(1).strokeWidth(0)).build();
 
-    // Barra de vida acima do token. A parte cheia e a parte vazia ficam lado a lado
-    // (sem uma cobrir a outra), a moldura vem depois e o texto por último, na frente.
     const altBarra = Math.max(dpi * 0.17, 14);
     const yBarra = topo - altBarra - 3;
-    const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
+    const razao = e.hpMax > 0 ? Math.max(0, Math.min(1, e.hp / e.hpMax)) : 0;
     const corVida = razao > 0.5 ? "#2e8b45" : razao > 0.25 ? "#b8860b" : "#b83a33";
     const larguraCheia = largura * razao;
-
-    const novos = [];
-    if (razao < 1) {
-      novos.push(retangulo(esquerda + larguraCheia, yBarra, largura - larguraCheia, altBarra, "#1d1d27", 0));
-    }
-    if (razao > 0) novos.push(retangulo(esquerda, yBarra, larguraCheia, altBarra, corVida, 0));
-    novos.push(retangulo(esquerda, yBarra, largura, altBarra, "#000000", 2, 0));
-    novos.push(texto(esquerda, yBarra, largura, altBarra, `${c.hp}/${c.hpMax}`, altBarra * 0.6));
-
-    // CA: escudo pequeno no canto superior direito, dentro da área do token.
     const s = Math.max(Math.min(largura, altura) * 0.24, 16);
     const xs = esquerda + largura - s - s * 0.05;
     const ys = topo + s * 0.05;
-    novos.push(
-      comum(buildPath().commands(comandosEscudo(s)).position({ x: xs, y: ys })
-        .fillColor("#2f5fa8").fillOpacity(1)
-        .strokeColor("#cdd9f0").strokeOpacity(1).strokeWidth(Math.max(s * 0.05, 1.5))).build()
-    );
-    novos.push(texto(xs, ys + s * 0.1, s, s * 0.72, String(c.ac), s * 0.46));
+    const novos = [];
 
-    await limparBarra(c);
+    // Parte cheia e parte vazia ficam lado a lado, a moldura vem depois e o texto por último.
+    const barra = (comTexto) => {
+      if (razao < 1) {
+        novos.push(retangulo(esquerda + larguraCheia, yBarra, largura - larguraCheia, altBarra, "#1d1d27", 0));
+      }
+      if (razao > 0) novos.push(retangulo(esquerda, yBarra, larguraCheia, altBarra, corVida, 0));
+      novos.push(retangulo(esquerda, yBarra, largura, altBarra, "#000000", 2, 0));
+      if (comTexto) novos.push(texto(esquerda, yBarra, largura, altBarra, `${e.hp}/${e.hpMax}`, altBarra * 0.6));
+    };
+    const escudo = () => {
+      novos.push(
+        comum(buildPath().commands(comandosEscudo(s)).position({ x: xs, y: ys })
+          .fillColor("#2f5fa8").fillOpacity(1)
+          .strokeColor("#cdd9f0").strokeOpacity(1).strokeWidth(Math.max(s * 0.05, 1.5))).build()
+      );
+      novos.push(texto(xs, ys + s * 0.1, s, s * 0.72, String(e.ac), s * 0.46));
+    };
+
+    if (e.tipo === "monstro") {
+      // Jogadores só veem a barra (sem números) se o mestre liberou; vida e CA em números são só do mestre.
+      if (e.revelarVida) { variante = "publico"; barra(false); }
+      variante = "gm"; barra(true); escudo();
+    } else {
+      variante = "jogador"; barra(true); escudo();
+    }
+
+    await limparBarra(e);
     // Um item por vez, na ordem: garante que o texto fique por cima do preenchimento.
     for (const novoItem of novos) await OBR.scene.items.addItems([novoItem]);
-  } catch (e) {
-    if (alto) aviso("Não consegui atualizar o token: " + (e.message || e));
+  } catch (erro) {
+    if (alto) aviso("Não consegui atualizar o token: " + (erro.message || erro));
   }
 }
 
-// Todas as atualizações entram numa fila, uma de cada vez. Sem isso, duas
-// atualizações seguidas se misturavam e deixavam barras sobrepostas.
+// Todas as atualizações entram numa fila, uma de cada vez, para não se misturarem.
 let filaSync = Promise.resolve();
-function sincronizarToken(c, alto) {
-  filaSync = filaSync.then(() => executarSync(c, alto)).catch(() => {});
+function sincronizarEntidade(e, alto) {
+  filaSync = filaSync.then(() => desenharBarra(e, alto)).catch(() => {});
   return filaSync;
 }
+const sincronizarToken = (c, alto) => sincronizarEntidade(
+  { id: c.id, tokenId: c.tokenId, hp: c.hp, hpMax: c.hpMax, ac: c.ac, tipo: "jogador" }, alto);
+const sincronizarMonstro = (m, alto) => sincronizarEntidade(
+  { id: m.iid, tokenId: m.tokenId, hp: m.hp, hpMax: m.hpMax, ac: m.ac, tipo: "monstro", revelarVida: m.revelarVida }, alto);
 
 function agendarSync() {
   clearTimeout(timerSync);
@@ -539,6 +602,8 @@ function render() {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === aba));
   if (aba === "hist") return renderHistorico();
   if (aba === "ini") return renderIniciativa(true);
+  if (aba === "bib") return renderBiblioteca();
+  if (aba === "cb") return renderCombate();
   return abertoId && atual() ? renderFicha() : renderLista();
 }
 
@@ -579,7 +644,7 @@ function barraTopo() {
     <button class="ghost" data-act="voltar">‹ Personagens</button>
     ${editando
       ? `<button class="primary" data-act="concluir">Concluir edição</button>`
-      : `<button data-act="editar">Editar ficha</button>`}
+      : `<div class="row center"><button data-act="resetar" title="Volta a vida ao máximo">Resetar ficha</button><button data-act="editar">Editar ficha</button></div>`}
   </div>`;
 }
 
@@ -692,6 +757,11 @@ function htmlEdicao(c) {
       </div>
     </section>
 
+    ${htmlAtaquesEdicao(c)}`;
+}
+
+function htmlAtaquesEdicao(c) {
+  return `
     <section>
       <div class="top"><h2 style="margin:0">Ataques</h2><button data-act="novo-ataque">Novo ataque</button></div>
       ${c.attacks.length ? "" : `<p class="mute">Nenhum ataque ainda.</p>`}
@@ -780,6 +850,13 @@ function lerHist() {
 
 function contaHTML(r) {
   let s = "";
+  if (r.oculto) {
+    if (r.d20) s += `<div class="calc">Resultado: <strong>${r.total}</strong></div>`;
+    for (const d of r.damage || []) {
+      s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}</div>`;
+    }
+    return s;
+  }
   if (r.d20) {
     const faces = r.faces || 20;
     const dados = r.d20.map((v, i) => (i === r.used ? `<b>${v}</b>` : `<s>${v}</s>`)).join(" / ");
@@ -826,13 +903,15 @@ function definirCaminho(obj, caminho, valor) {
 
 view.addEventListener("input", (e) => {
   const caminho = e.target.dataset && e.target.dataset.path;
-  const c = atual();
+  const bib = aba === "bib";
+  const c = bib ? monstroAtual() : atual();
   if (!caminho || !c) return;
   let valor;
   if (e.target.type === "checkbox") valor = e.target.checked;
   else if (e.target.type === "number") valor = inteiro(e.target.value, 0);
   else valor = e.target.value;
   definirCaminho(c, caminho, valor);
+  if (bib) { salvarMonstros(); return; }
   salvar();
   atualizarDerivados();
   agendarSync();
@@ -876,16 +955,40 @@ document.addEventListener("click", (e) => {
     case "ini-ant": mudarTurno(-1); break;
     case "ini-zerar": zerarRodadas(); break;
     case "ini-limpar": limparIniciativa(); break;
-    case "novo-ataque":
-      c.attacks.push({ name: "", hit: 0, damage: [{ dice: "1d8", type: "" }] });
-      salvar(); renderFicha(); break;
-    case "del-ataque":
-      c.attacks.splice(inteiro(a), 1); salvar(); renderFicha(); break;
-    case "novo-dano":
-      c.attacks[inteiro(a)].damage.push({ dice: "1d6", type: "" });
-      salvar(); renderFicha(); break;
-    case "del-dano":
-      c.attacks[inteiro(a)].damage.splice(inteiro(b), 1); salvar(); renderFicha(); break;
+    case "resetar": if (c) mudarVida(c, c.hpMax); break;
+    case "m-novo": {
+      const m = novoMonstro();
+      monstros.push(m); salvarMonstros(); monstroAbertoId = m.id; renderBiblioteca(); break;
+    }
+    case "m-abrir": monstroAbertoId = a; renderBiblioteca(); break;
+    case "m-voltar": monstroAbertoId = null; renderBiblioteca(); break;
+    case "m-prep": prepararMonstro(monstros.find((m) => m.id === a), botao); break;
+    case "m-token-lib": if (monstroAtual()) tokenDaBiblioteca(monstroAtual()); break;
+    case "m-token-sel": if (monstroAtual()) tokenSelecionado(monstroAtual()); break;
+    case "m-excluir": {
+      const m = monstroAtual();
+      if (!m) break;
+      if (confirmaExcluir === m.id) {
+        monstros = monstros.filter((x) => x.id !== m.id);
+        salvarMonstros(); monstroAbertoId = null; confirmaExcluir = null; renderBiblioteca();
+      } else {
+        confirmaExcluir = m.id;
+        botao.textContent = "Clique de novo para excluir";
+        setTimeout(() => { confirmaExcluir = null; if (botao.isConnected) botao.textContent = "Excluir monstro"; }, 4000);
+      }
+      break;
+    }
+    case "cb-ini": { const m = instancia(a); if (m) rolarIniciativaMonstro(m); break; }
+    case "cb-dano": case "cb-cura": {
+      const m = instancia(a);
+      if (m) aplicarVidaMonstro(m, acao === "cb-dano" ? "dano" : "cura");
+      break;
+    }
+    case "cb-atk": { const m = instancia(a); if (m) atacar(m, inteiro(b), m); break; }
+    case "cb-dmg": { const m = instancia(a); if (m) soDano(m, inteiro(b), m); break; }
+    case "cb-limpar": limparCombate(); break;
+    case "novo-ataque": case "del-ataque": case "novo-dano": case "del-dano":
+      editarAtaques(acao, a, b); break;
     case "excluir":
       // Sem janela de confirmação (o Owlbear bloqueia): clicar duas vezes.
       if (confirmaExcluir === c.id) {
@@ -1051,6 +1154,15 @@ async function rolarIniciativa(c) {
 }
 
 view.addEventListener("change", (e) => {
+  const cb = e.target.dataset && e.target.dataset.cb;
+  if (cb) {
+    const [campo, iid] = cb.split(":");
+    const m = instancia(iid);
+    if (!m) return;
+    if (campo === "vida") { m.revelarVida = e.target.checked; salvarCombate(); sincronizarMonstro(m, true); }
+    else { m.revelarRolagens = e.target.checked; salvarCombate(); }
+    return;
+  }
   const id = e.target.dataset && e.target.dataset.ini;
   if (!id) return;
   setValorIniciativa(id, inteiro(e.target.value, 0));
@@ -1079,6 +1191,310 @@ async function ligarCena() {
   renderIniciativa(false);
 }
 
+/* ---------- biblioteca de monstros e monstros em combate (só mestre) ---------- */
+let monstros = carregarMonstros();
+let monstroAbertoId = null;
+let combate = []; // monstros preparados (instâncias), guardados por sala
+let confirmaCombate = false;
+
+function novoMonstro() {
+  return { id: uid(), name: "Novo monstro", ac: 10, hpMax: 10, iniMod: 0, attacks: [], token: null };
+}
+function normalizarMonstro(m) {
+  return {
+    ...novoMonstro(), ...m,
+    attacks: (m.attacks || []).map((a) => ({ name: "", hit: 0, ...a, damage: a.damage || [] }))
+  };
+}
+function carregarMonstros() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(MON_STORE) || "[]");
+    return Array.isArray(lista) ? lista.map(normalizarMonstro) : [];
+  } catch (e) { return []; }
+}
+const salvarMonstros = () => localStorage.setItem(MON_STORE, JSON.stringify(monstros));
+const monstroAtual = () => monstros.find((m) => m.id === monstroAbertoId);
+
+const chaveCombate = () => "fichas-dnd:combate:" + salaId;
+function lerCombate() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(chaveCombate()) || "[]");
+    return Array.isArray(lista) ? lista : [];
+  } catch (e) { return []; }
+}
+const salvarCombate = () => localStorage.setItem(chaveCombate(), JSON.stringify(combate));
+const instancia = (iid) => combate.find((m) => m.iid === iid);
+
+function atualizarNav() {
+  document.querySelectorAll("nav [data-gm]").forEach((b) => { b.hidden = !souGM; });
+  if (!souGM && (aba === "bib" || aba === "cb")) aba = "fichas";
+}
+
+// Adicionar/remover ataques e danos, tanto nas fichas quanto nos monstros.
+function editarAtaques(acao, a, b) {
+  const bib = aba === "bib";
+  const alvo = bib ? monstroAtual() : atual();
+  if (!alvo) return;
+  if (acao === "novo-ataque") alvo.attacks.push({ name: "", hit: 0, damage: [{ dice: "1d8", type: "" }] });
+  if (acao === "del-ataque") alvo.attacks.splice(inteiro(a), 1);
+  if (acao === "novo-dano") alvo.attacks[inteiro(a)].damage.push({ dice: "1d6", type: "" });
+  if (acao === "del-dano") alvo.attacks[inteiro(a)].damage.splice(inteiro(b), 1);
+  if (bib) { salvarMonstros(); renderBiblioteca(); } else { salvar(); renderFicha(); }
+}
+
+/* --- biblioteca --- */
+function htmlBiblioteca() {
+  return `
+    <div class="top"><h2 style="margin:0">Biblioteca de monstros</h2>
+      <button class="primary" data-act="m-novo">Novo monstro</button></div>
+    ${monstros.length ? `<div class="cards">${monstros.map((m) => `
+      <div class="mcard">
+        ${m.token ? `<img class="miniatura" src="${esc(m.token.image.url)}" alt="">` : `<div class="miniatura">?</div>`}
+        <div class="info"><b>${esc(m.name)}</b>
+          <span class="mute peq">PV ${m.hpMax}, CA ${m.ac}, Inic. ${sinal(inteiro(m.iniMod))}</span></div>
+        <div class="bt">
+          <button data-act="m-abrir:${m.id}">Editar</button>
+          <button class="primary" data-act="m-prep:${m.id}">Preparar</button>
+        </div>
+      </div>`).join("")}</div>`
+    : `<div class="vazio">Nenhum monstro ainda.<br>Crie o primeiro e associe um token a ele.</div>`}`;
+}
+
+function htmlMonstroEdicao(m) {
+  return `
+    <div class="topo">
+      <button class="ghost" data-act="m-voltar">‹ Biblioteca</button>
+      <button class="primary" data-act="m-voltar">Concluir edição</button>
+    </div>
+    <section>
+      <div class="row">
+        <label class="grow">Nome<input data-path="name" value="${esc(m.name)}"></label>
+        <label class="s">CA<input type="number" data-path="ac" value="${m.ac}"></label>
+      </div>
+      <div class="grid3">
+        <label>Vida máxima<input type="number" data-path="hpMax" value="${m.hpMax}"></label>
+        <label>Iniciativa (mod.)<input type="number" data-path="iniMod" value="${m.iniMod}"></label>
+      </div>
+    </section>
+    <section>
+      <h2>Token</h2>
+      ${m.token
+        ? `<div class="row center" style="margin-bottom:8px"><img class="miniatura" src="${esc(m.token.image.url)}" alt="">
+           <span>${esc(m.token.nome || "Token da biblioteca")}</span></div>`
+        : `<p class="mute">Nenhum token associado.</p>`}
+      <p class="mute peq">O token vem da sua biblioteca do Owlbear. Mesmo que você apague o token do mapa, ele continua associado a esta ficha.</p>
+      <div class="row">
+        <button data-act="m-token-lib">Escolher da biblioteca</button>
+        <button data-act="m-token-sel">Usar token selecionado</button>
+      </div>
+    </section>
+    ${htmlAtaquesEdicao(m)}
+    <section><button class="danger" data-act="m-excluir">Excluir monstro</button></section>`;
+}
+
+function renderBiblioteca() {
+  if (aba !== "bib") return;
+  if (!souGM) { view.innerHTML = `<div class="vazio">Esta aba é só para o mestre.</div>`; return; }
+  const rolagem = view.scrollTop;
+  const m = monstroAtual();
+  view.innerHTML = m ? htmlMonstroEdicao(m) : htmlBiblioteca();
+  view.scrollTop = rolagem;
+}
+
+const copiaToken = (image, grid, nome) => {
+  const g = grid || { dpi: 150, offset: { x: image.width / 2, y: image.height / 2 } };
+  return {
+    image: { width: image.width, height: image.height, mime: image.mime, url: image.url },
+    grid: { dpi: g.dpi, offset: { x: g.offset.x, y: g.offset.y } },
+    nome: nome || ""
+  };
+};
+
+async function tokenDaBiblioteca(m) {
+  try {
+    const baixados = await OBR.assets.downloadImages(false);
+    if (!baixados || !baixados.length) return;
+    const d = baixados[0];
+    m.token = copiaToken(d.image, d.grid, d.name);
+    salvarMonstros();
+    renderBiblioteca();
+  } catch (e) {
+    aviso("Não consegui abrir sua biblioteca de tokens: " + (e.message || e));
+  }
+}
+
+async function tokenSelecionado(m) {
+  try {
+    const sel = await OBR.player.getSelection();
+    if (!sel || sel.length !== 1) { aviso("Selecione exatamente um token no mapa."); return; }
+    const [item] = await OBR.scene.items.getItems(sel);
+    if (!item || item.type !== "IMAGE") { aviso("Selecione um token de imagem."); return; }
+    m.token = copiaToken(item.image, item.grid, item.name);
+    salvarMonstros();
+    renderBiblioteca();
+  } catch (e) {
+    aviso("Não deu para usar o token selecionado: " + (e.message || e));
+  }
+}
+
+// Prepara o monstro: rola a iniciativa e cria um token invisível no meio da tela.
+async function prepararMonstro(m, botao) {
+  if (!m) return;
+  if (!m.token) { aviso("Associe um token a este monstro antes de preparar."); return; }
+  try {
+    if (!(await OBR.scene.isReady())) { aviso("Abra uma cena primeiro."); return; }
+    const iid = uid();
+    const repetidos = combate.filter((x) => x.monsterId === m.id).length;
+    const nome = repetidos === 0 ? m.name : `${m.name} ${repetidos + 1}`;
+    const inst = {
+      iid, monsterId: m.id, name: nome, ac: m.ac, hp: m.hpMax, hpMax: m.hpMax,
+      iniMod: inteiro(m.iniMod), attacks: JSON.parse(JSON.stringify(m.attacks)),
+      tokenId: null, revelarVida: false, revelarRolagens: false
+    };
+    const rolagem = rolagemD20(inst, "check", "Iniciativa", inst.iniMod);
+
+    const largura = await OBR.viewport.getWidth();
+    const altura = await OBR.viewport.getHeight();
+    const centro = await OBR.viewport.inverseTransformPoint({ x: largura / 2, y: altura / 2 });
+    const token = buildImage(m.token.image, m.token.grid)
+      .position(centro).layer("CHARACTER").name(nome).visible(false)
+      .metadata({ [INIT_KEY]: { valor: rolagem.total, t: Date.now() }, [MON_KEY]: { iid } })
+      .build();
+    await OBR.scene.items.addItems([token]);
+
+    inst.tokenId = token.id;
+    combate.push(inst);
+    salvarCombate();
+    enviar(rolagem, inst);
+    sincronizarMonstro(inst, false);
+
+    if (botao) {
+      botao.textContent = "Preparado ✓";
+      setTimeout(() => { if (botao.isConnected) botao.textContent = "Preparar"; }, 1800);
+    }
+  } catch (e) {
+    aviso("Não consegui preparar o monstro: " + (e.message || e));
+  }
+}
+
+/* --- monstros em combate --- */
+function htmlInstancia(m) {
+  const razao = m.hpMax > 0 ? Math.max(0, Math.min(1, m.hp / m.hpMax)) : 0;
+  const cor = razao > 0.5 ? "var(--ok)" : razao > 0.25 ? "var(--warn)" : "var(--bad)";
+  return `
+  <article class="inst">
+    <div class="cabeca">
+      <h3 class="nome">${esc(m.name)}</h3>
+      <div class="dir">
+        <button class="btn-ini" data-act="cb-ini:${m.iid}">Iniciativa ${sinal(inteiro(m.iniMod))}</button>
+        <div class="ca pequeno" role="img" aria-label="Classe de armadura ${m.ac}">
+          <svg viewBox="0 0 100 112" aria-hidden="true"><path d="M8 14 L50 4 L92 14 L92 56 C92 86 70 102 50 108 C30 102 8 86 8 56 Z"/></svg>
+          <span>${m.ac}</span>
+        </div>
+      </div>
+    </div>
+    <div class="hpbar" aria-label="Pontos de vida"><i style="width:${razao * 100}%;background:${cor}"></i><span>${m.hp} / ${m.hpMax}</span></div>
+    <div class="row center" style="margin:8px 0">
+      <input type="text" autocomplete="off" data-cbval="${m.iid}" placeholder="Valor ou dados, ex.: 1d8+3"
+        aria-label="Valor de dano ou cura de ${esc(m.name)}, aceita dados">
+      <button data-act="cb-dano:${m.iid}">Dano</button>
+      <button data-act="cb-cura:${m.iid}">Cura</button>
+    </div>
+    <div class="checks">
+      <label class="chk"><input type="checkbox" data-cb="vida:${m.iid}" ${m.revelarVida ? "checked" : ""}> Revelar vida aos jogadores</label>
+      <label class="chk"><input type="checkbox" data-cb="rolagens:${m.iid}" ${m.revelarRolagens ? "checked" : ""}> Revelar rolagens aos jogadores</label>
+    </div>
+    ${m.attacks.length ? m.attacks.map((a, i) => `
+    <div class="vatk">
+      <div class="info">
+        <b>${esc(a.name || "Sem nome")}</b>
+        <span class="mute peq">${sinal(inteiro(a.hit))} para acertar</span>
+        <span class="mute peq">${a.damage.length
+          ? a.damage.map((d) => esc(`${d.dice} ${d.type}`.trim())).join(" + ") : "sem dano cadastrado"}</span>
+      </div>
+      <div class="bt">
+        <button data-act="cb-dmg:${m.iid}:${i}">Só dano</button>
+        <button class="primary" data-act="cb-atk:${m.iid}:${i}">Atacar</button>
+      </div>
+    </div>`).join("") : `<p class="mute peq">Este monstro não tem ataques.</p>`}
+  </article>`;
+}
+
+function renderCombate() {
+  if (aba !== "cb") return;
+  if (!souGM) { view.innerHTML = `<div class="vazio">Esta aba é só para o mestre.</div>`; return; }
+  const rolagem = view.scrollTop;
+  view.innerHTML = `
+    <div class="top"><h2 style="margin:0">Monstros em combate</h2>
+      ${combate.length ? `<button class="danger" data-act="cb-limpar">${confirmaCombate ? "Clique de novo para limpar" : "Limpar lista"}</button>` : ""}</div>
+    ${combate.length ? `
+    <section>
+      <div class="seg" role="group" aria-label="Modo da próxima rolagem">
+        <button data-act="modo:normal">Normal</button>
+        <button data-act="modo:adv">Vantagem</button>
+        <button data-act="modo:dis">Desvantagem</button>
+      </div>
+    </section>
+    ${combate.map(htmlInstancia).join("")}`
+    : `<div class="vazio">Nenhum monstro em combate.<br>Use "Preparar" na aba Biblioteca.</div>`}`;
+  view.scrollTop = rolagem;
+  marcarModo();
+}
+
+async function rolarIniciativaMonstro(m) {
+  const rolagem = rolagemD20(m, "check", "Iniciativa", inteiro(m.iniMod));
+  enviar(rolagem, m);
+  if (!m.tokenId) return;
+  await alterarTokens([m.tokenId], (its) => {
+    const it = its[0];
+    if (!it) return;
+    const antes = it.metadata[INIT_KEY];
+    it.metadata[INIT_KEY] = { valor: rolagem.total, t: antes ? antes.t : Date.now() };
+  });
+}
+
+// Dano/cura aceita número ou dados. A rolagem fica só para o mestre.
+function aplicarVidaMonstro(m, tipo) {
+  const campo = view.querySelector(`[data-cbval="${m.iid}"]`);
+  const texto = campo ? campo.value.trim() : "";
+  if (!texto) return;
+  let total;
+  if (/^\d+$/.test(texto)) {
+    total = parseInt(texto, 10);
+  } else {
+    const r = rolarExpressao(texto, false);
+    if (!r) { aviso(`"${texto}" não é válido. Use um número ou dados, como 1d8+3.`); return; }
+    total = Math.max(0, r.total);
+    enviar({
+      kind: "damage", label: tipo === "dano" ? "Dano recebido" : "Cura", char: m.name,
+      mode: "normal", faces: 20, d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false,
+      damage: [{ type: tipo === "dano" ? "dano recebido" : "cura", expr: texto, total, detail: r.detalhe }]
+    }, { revelarRolagens: false });
+  }
+  m.hp = Math.max(0, Math.min(m.hpMax, tipo === "dano" ? m.hp - total : m.hp + total));
+  salvarCombate();
+  renderCombate();
+  sincronizarMonstro(m, false);
+}
+
+// Limpar não apaga os tokens: só tira a barra e desassocia a ficha.
+async function limparCombate() {
+  if (!confirmaCombate) {
+    confirmaCombate = true;
+    renderCombate();
+    setTimeout(() => { confirmaCombate = false; renderCombate(); }, 4000);
+    return;
+  }
+  confirmaCombate = false;
+  const lista = combate;
+  combate = [];
+  salvarCombate();
+  renderCombate();
+  for (const m of lista) { try { await limparBarra({ id: m.iid }); } catch (e) { /* cena fechada */ } }
+  const ids = lista.map((m) => m.tokenId).filter(Boolean);
+  if (ids.length) await alterarTokens(ids, (its) => its.forEach((i) => delete i.metadata[MON_KEY]));
+}
+
 /* ---------- início ---------- */
 render();
 OBR.onReady(async () => {
@@ -1086,9 +1502,11 @@ OBR.onReady(async () => {
   meuId = OBR.player.id;
   try { nomeJogador = (await OBR.player.getName()) || "Jogador"; } catch (e) { /* mantém o padrão */ }
   try { souGM = (await OBR.player.getRole()) === "GM"; } catch (e) { /* mantém jogador */ }
+  combate = lerCombate();
+  atualizarNav();
   OBR.player.onChange((jogador) => {
     const gm = jogador.role === "GM";
-    if (gm !== souGM) { souGM = gm; renderIniciativa(true); }
+    if (gm !== souGM) { souGM = gm; atualizarNav(); render(); }
   });
   OBR.scene.onReadyChange((pronta) => {
     if (pronta) ligarCena();

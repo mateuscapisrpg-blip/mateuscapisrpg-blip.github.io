@@ -202,7 +202,7 @@ async function animar() {
         d.el.classList.add("descartado");
       }
     });
-    if (r.kind !== "free") conta.classList.add("visivel");
+    if (r.kind !== "free" && !r.oculto) conta.classList.add("visivel");
 
     const selo = $("selo");
     if (r.kind === "attack" && r.crit) { selo.textContent = "Acerto crítico!"; selo.className = "selo g"; }
@@ -222,7 +222,7 @@ async function animar() {
       linha.className = "linha";
       linha.innerHTML = `<b>?</b><span></span><small></small>`;
       linha.querySelector("span").textContent = d.type || "dano";
-      linha.querySelector("small").textContent = d.detail || d.expr;
+      linha.querySelector("small").textContent = d.detail || d.expr || "";
       zona.appendChild(linha);
       const valor = Math.max(0, d.total);
       somaTotal += valor;
