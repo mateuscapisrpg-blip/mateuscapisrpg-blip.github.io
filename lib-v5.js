@@ -1,0 +1,178 @@
+import OBR, * as SDK from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+
+// Código compartilhado entre a tela principal (index.html) e a página de fundo (background.html).
+const { buildShape, buildText, buildPath } = SDK;
+const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, CLOSE: 5 };
+
+export { OBR };
+export const UI_KEY = "fichas-dnd/ui";
+export const ALVO_KEY = "fichas-dnd/alvo"; // no token: { tipo, ac }, publicado por quem é dono da ficha
+export const STORE = "fichas-dnd:personagens";
+
+let avisar = () => {};
+export const definirAviso = (fn) => { avisar = fn; };
+
+export async function limparBarra(c) {
+  const antigos = await OBR.scene.items.getItems(
+    (i) => i.metadata[UI_KEY] && i.metadata[UI_KEY].charId === c.id
+  );
+  if (antigos.length) await OBR.scene.items.deleteItems(antigos.map((i) => i.id));
+}
+
+// Escudo desenhado em uma caixa de 100 x 112 unidades, escalado para "s" de largura.
+function comandosEscudo(s) {
+  const k = s / 100;
+  const p = (x, y) => [x * k, y * k];
+  return [
+    [PC.MOVE, ...p(8, 14)],
+    [PC.LINE, ...p(50, 4)],
+    [PC.LINE, ...p(92, 14)],
+    [PC.LINE, ...p(92, 56)],
+    [PC.CUBIC, ...p(92, 86), ...p(70, 102), ...p(50, 108)],
+    [PC.CUBIC, ...p(30, 102), ...p(8, 86), ...p(8, 56)],
+    [PC.CLOSE]
+  ];
+}
+
+async function desenharBarra(e, alto) {
+  if (!e.tokenId) return;
+  try {
+    const [item] = await OBR.scene.items.getItems([e.tokenId]);
+    if (!item) { if (alto) avisar("O token vinculado não está nesta cena."); return; }
+
+    const dpi = await OBR.scene.grid.getDpi();
+    const ehImagem = item.type === "IMAGE";
+    const g = (ehImagem && item.grid) || { dpi, offset: { x: 0, y: 0 } };
+    const f = dpi / (g.dpi || dpi);
+    const largura = (ehImagem ? item.image.width : dpi) * f * Math.abs(item.scale.x);
+    const altura = (ehImagem ? item.image.height : dpi) * f * Math.abs(item.scale.y);
+    const esquerda = item.position.x - ((g.offset && g.offset.x) || 0) * f * item.scale.x;
+    const topo = item.position.y - ((g.offset && g.offset.y) || 0) * f * item.scale.y;
+
+    const meta = { [UI_KEY]: { charId: e.id } };
+    const baseZ = Date.now();
+    let ordem = 0;
+    // "jogador": barra normal. "gm": só o mestre vê (nunca vira visível sozinha).
+    // "publico": só a barra, sem números, e acompanha a visibilidade do token.
+    let variante = "jogador";
+    const comum = (b) => {
+      b.layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true).metadata(meta);
+      if (variante === "gm") {
+        b.disableAttachmentBehavior(["ROTATION", "SCALE", "VISIBLE"]).visible(false);
+      } else if (variante === "publico") {
+        b.disableAttachmentBehavior(["ROTATION", "SCALE"]).visible(item.visible !== false);
+      } else {
+        b.disableAttachmentBehavior(["ROTATION", "SCALE"]);
+      }
+      // Ordem de empilhamento explícita: o que é criado depois fica na frente.
+      if (typeof b.disableAutoZIndex === "function") b.disableAutoZIndex(true);
+      if (typeof b.zIndex === "function") b.zIndex(baseZ + ordem++);
+      return b;
+    };
+
+    const retangulo = (x, y, w, h, cor, contorno, opacidade = 1) => {
+      const b = buildShape().shapeType("RECTANGLE").width(w).height(h).position({ x, y })
+        .fillColor(cor).fillOpacity(opacidade);
+      if (contorno) b.strokeColor("#000000").strokeOpacity(1).strokeWidth(contorno);
+      else b.strokeWidth(0).strokeOpacity(0);
+      return comum(b).build();
+    };
+
+    const texto = (x, y, w, h, conteudo, tamanho) =>
+      comum(buildText().textType("PLAIN").plainText(conteudo).width(w).height(h)
+        .position({ x, y }).fontSize(tamanho).fontWeight(700).lineHeight(1)
+        .textAlign("CENTER").textAlignVertical("MIDDLE").padding(0)
+        .fillColor("#ffffff").fillOpacity(1).strokeWidth(0)).build();
+
+    const altBarra = Math.max(dpi * 0.17, 14);
+    const yBarra = topo - altBarra - 3;
+    const razao = e.hpMax > 0 ? Math.max(0, Math.min(1, e.hp / e.hpMax)) : 0;
+    const corVida = razao > 0.5 ? "#2e8b45" : razao > 0.25 ? "#b8860b" : "#b83a33";
+    const larguraCheia = largura * razao;
+    const s = Math.max(Math.min(largura, altura) * 0.24, 16);
+    const xs = esquerda + largura - s - s * 0.05;
+    const ys = topo + s * 0.05;
+    const novos = [];
+
+    // Parte cheia e parte vazia ficam lado a lado, a moldura vem depois e o texto por último.
+    const barra = (comTexto) => {
+      if (razao < 1) {
+        novos.push(retangulo(esquerda + larguraCheia, yBarra, largura - larguraCheia, altBarra, "#1d1d27", 0));
+      }
+      if (razao > 0) novos.push(retangulo(esquerda, yBarra, larguraCheia, altBarra, corVida, 0));
+      novos.push(retangulo(esquerda, yBarra, largura, altBarra, "#000000", 2, 0));
+      if (comTexto) novos.push(texto(esquerda, yBarra, largura, altBarra, `${e.hp}/${e.hpMax}`, altBarra * 0.6));
+    };
+    const escudo = () => {
+      novos.push(
+        comum(buildPath().commands(comandosEscudo(s)).position({ x: xs, y: ys })
+          .fillColor("#2f5fa8").fillOpacity(1)
+          .strokeColor("#cdd9f0").strokeOpacity(1).strokeWidth(Math.max(s * 0.05, 1.5))).build()
+      );
+      novos.push(texto(xs, ys + s * 0.1, s, s * 0.72, String(e.ac), s * 0.46));
+    };
+
+    if (e.tipo === "monstro") {
+      // Jogadores só veem a barra (sem números) se o mestre liberou; vida e CA em números são só do mestre.
+      if (e.revelarVida) { variante = "publico"; barra(false); }
+      variante = "gm"; barra(true); escudo();
+    } else {
+      variante = "jogador"; barra(true); escudo();
+    }
+
+    await limparBarra(e);
+    // Um item por vez, na ordem: garante que o texto fique por cima do preenchimento.
+    for (const novoItem of novos) await OBR.scene.items.addItems([novoItem]);
+
+    // Publica a CA no token, para que atacantes (de qualquer cliente) possam compará-la.
+    try {
+      await OBR.scene.items.updateItems([e.tokenId], (its) => {
+        if (its[0]) its[0].metadata[ALVO_KEY] = { tipo: e.tipo, ac: e.ac };
+      });
+    } catch (erro2) { /* sem permissão neste token */ }
+  } catch (erro) {
+    if (alto) avisar("Não consegui atualizar o token: " + (erro.message || erro));
+  }
+}
+
+// Todas as atualizações entram numa fila, uma de cada vez, para não se misturarem.
+let filaSync = Promise.resolve();
+export function sincronizarEntidade(e, alto) {
+  filaSync = filaSync.then(() => desenharBarra(e, alto)).catch(() => {});
+  return filaSync;
+}
+export const sincronizarToken = (c, alto) => sincronizarEntidade(
+  { id: c.id, tokenId: c.tokenId, hp: c.hp, hpMax: c.hpMax, ac: c.ac, tipo: "jogador" }, alto);
+export const sincronizarMonstro = (m, alto) => sincronizarEntidade(
+  { id: m.iid, tokenId: m.tokenId, hp: m.hp, hpMax: m.hpMax, ac: m.ac, tipo: "monstro", revelarVida: m.revelarVida }, alto);
+
+export async function removerAlvo(tokenId) {
+  if (!tokenId) return;
+  try {
+    await OBR.scene.items.updateItems([tokenId], (its) => { if (its[0]) delete its[0].metadata[ALVO_KEY]; });
+  } catch (e) { /* token já não existe */ }
+}
+
+// Desconta dano da ficha que estiver ligada ao token. Só o dono da ficha a tem guardada
+// no navegador: o jogador, para o personagem dele; o mestre, para os monstros em combate.
+export function aplicarDano(tokenId, total, salaId) {
+  try {
+    const lista = JSON.parse(localStorage.getItem(STORE) || "[]");
+    const c = lista.find((x) => x.tokenId === tokenId);
+    if (c) {
+      c.hp = Math.max(0, Math.min(c.hpMax, c.hp - total));
+      localStorage.setItem(STORE, JSON.stringify(lista));
+      sincronizarToken(c, false);
+    }
+  } catch (e) { /* sem fichas neste navegador */ }
+  try {
+    const chave = "fichas-dnd:combate:" + salaId;
+    const lista = JSON.parse(localStorage.getItem(chave) || "[]");
+    const m = lista.find((x) => x.tokenId === tokenId);
+    if (m) {
+      m.hp = Math.max(0, Math.min(m.hpMax, m.hp - total));
+      localStorage.setItem(chave, JSON.stringify(lista));
+      sincronizarMonstro(m, false);
+    }
+  } catch (e) { /* sem monstros neste navegador */ }
+}

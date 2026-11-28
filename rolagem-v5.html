@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rolagem</title>
+<style>
+  :root {
+    --panel: #1e1e28;
+    --line: #393950;
+    --text: #ecebf4;
+    --mute: #9b99b3;
+    --gold: #d8a63f;
+    --bad: #d4524a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: transparent;
+    color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+  }
+  .card {
+    margin: 6px;
+    padding: 14px 16px 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+    animation: entra .25s ease-out;
+  }
+  .card.sai { animation: sai .35s ease-in forwards; }
+  .label { font-size: 16px; font-weight: 650; }
+  .who { color: var(--mute); font-size: 13px; margin-top: 1px; }
+
+  .dice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 14px 0 4px;
+    min-height: 92px;
+  }
+  .die { position: relative; width: 84px; height: 84px; }
+  .die svg { width: 100%; height: 100%; overflow: visible; }
+  .die .shell { fill: #2b2b3c; stroke: var(--gold); stroke-width: 3; }
+  .die .facet { fill: none; stroke: var(--gold); stroke-width: 1.4; opacity: .5; }
+  .die .n {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 30px;
+    font-weight: 750;
+  }
+  .die.rolando { animation: rola .9s cubic-bezier(.25, .7, .35, 1); }
+  .die.pousou { animation: pousa .3s ease-out; }
+  .die.descartado { opacity: .35; transform: scale(.82); transition: all .3s; }
+  .die.critico .shell { fill: #4a3a12; stroke: #ffd266; }
+  .die.critico .n { color: #ffd266; }
+  .die.falha .shell { fill: #4a1c1a; stroke: var(--bad); }
+  .die.falha .n { color: #ff8c84; }
+
+  .conta {
+    display: none;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 26px;
+    font-weight: 700;
+  }
+  .conta.visivel { display: flex; animation: pop .35s ease-out; }
+  .conta .m, .conta .e { color: var(--mute); font-weight: 500; }
+  .conta .soma { font-size: 40px; }
+
+  .selo { text-align: center; min-height: 20px; font-weight: 650; }
+  .selo.g { color: #ffd266; }
+  .selo.r { color: #ff8c84; }
+  .selo.ok { color: #7fd48f; }
+
+  .dano { margin-top: 10px; display: grid; gap: 6px; }
+  .linha {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 7px 10px;
+    background: #272735;
+    border-radius: 8px;
+    animation: pop .3s ease-out;
+  }
+  .linha b { font-size: 20px; min-width: 2ch; }
+  .linha small { margin-left: auto; color: var(--mute); font-size: 12px; }
+  .linha.total { background: transparent; border: 1px dashed var(--line); }
+
+  @keyframes entra { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+  @keyframes sai { to { opacity: 0; transform: translateY(-8px); } }
+  @keyframes rola {
+    0%   { transform: translateY(-30px) rotate(0) scale(.8); }
+    35%  { transform: translateY(0) rotate(240deg) scale(1.05); }
+    55%  { transform: translateY(-14px) rotate(380deg) scale(1); }
+    80%  { transform: translateY(0) rotate(520deg); }
+    100% { transform: rotate(540deg); }
+  }
+  @keyframes pousa { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.85); } 100% { opacity: 1; transform: scale(1); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="label" id="label"></div>
+  <div class="who" id="who"></div>
+  <div class="dice" id="dice"></div>
+  <div class="selo" id="selo"></div>
+  <div class="selo" id="selo2"></div>
+  <div class="dano" id="dano"></div>
+</div>
+
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+
+const POPOVER = "fichas-dnd-roll";
+const reduzMovimento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (id) => document.getElementById(id);
+const sinal = (n) => (n >= 0 ? "+" : "−") + Math.abs(n);
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const aleatorio = (faces) => Math.floor(Math.random() * faces) + 1;
+
+let r;
+try {
+  r = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+} catch (e) {
+  r = null;
+}
+
+// Faz o número "girar" por um tempo e para no valor verdadeiro.
+function girar(elemento, faces, valorFinal, duracao) {
+  return new Promise((resolve) => {
+    if (reduzMovimento) {
+      elemento.textContent = valorFinal;
+      resolve();
+      return;
+    }
+    const inicio = performance.now();
+    const t = setInterval(() => {
+      if (performance.now() - inicio >= duracao) {
+        clearInterval(t);
+        elemento.textContent = valorFinal;
+        resolve();
+      } else {
+        elemento.textContent = aleatorio(faces);
+      }
+    }, 55);
+  });
+}
+
+const SVG_D20 = `
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <polygon class="shell" points="50,4 91,27 91,73 50,96 9,73 9,27"/>
+    <polygon class="facet" points="50,4 91,73 9,73"/>
+    <polygon class="facet" points="9,27 91,27 50,96"/>
+  </svg>`;
+
+async function animar() {
+  if (!r) return;
+  $("label").textContent = r.label || "Rolagem";
+  $("who").textContent = `${r.char} (${r.player})`;
+
+  let duracaoTotal = 1800;
+
+  if (r.d20) {
+    const zona = $("dice");
+    const dados = r.d20.map((valor, i) => {
+      const el = document.createElement("div");
+      el.className = "die rolando";
+      el.innerHTML = SVG_D20 + '<div class="n">?</div>';
+      zona.appendChild(el);
+      return { el, valor, i };
+    });
+
+    const conta = document.createElement("div");
+    conta.className = "conta";
+    conta.innerHTML =
+      `<span class="e">${r.mod !== 0 ? sinal(r.mod) : ""}</span>` +
+      `<span class="e">=</span><span class="soma">${r.total}</span>`;
+    // Mostra "+bônus" e "= total" depois que o dado para.
+    conta.firstChild.className = "m";
+    zona.appendChild(conta);
+
+    await Promise.all(dados.map((d) => girar(d.el.querySelector(".n"), r.faces || 20, d.valor, 900)));
+
+    dados.forEach((d) => {
+      d.el.classList.remove("rolando");
+      if (d.i === r.used) {
+        d.el.classList.add("pousou");
+        if (r.kind === "attack" && r.crit) d.el.classList.add("critico");
+        if (r.kind === "attack" && r.fumble) d.el.classList.add("falha");
+      } else {
+        d.el.classList.add("descartado");
+      }
+    });
+    if (r.kind !== "free" && !r.oculto) conta.classList.add("visivel");
+
+    const selo = $("selo");
+    if (r.kind === "attack" && r.crit) { selo.textContent = "Acerto crítico!"; selo.className = "selo g"; }
+    else if (r.kind === "attack" && r.fumble) { selo.textContent = "Falha crítica"; selo.className = "selo r"; }
+    else if (r.mode === "adv") selo.textContent = "Com vantagem";
+    else if (r.mode === "dis") selo.textContent = "Com desvantagem";
+
+    if (r.alvo) {
+      const s2 = $("selo2");
+      if (r.alvo.resultado === "acertou") { s2.textContent = `Acertou ${r.alvo.nome}`; s2.className = "selo ok"; }
+      else if (r.alvo.resultado === "errou") { s2.textContent = `Errou ${r.alvo.nome}`; s2.className = "selo r"; }
+      else { s2.textContent = `${r.alvo.nome}: sem ficha, dano não computado`; s2.className = "selo"; }
+    }
+
+    await espera(reduzMovimento ? 0 : 600);
+  }
+
+  const lista = r.damage || [];
+  if (lista.length) {
+    const zona = $("dano");
+    let somaTotal = 0;
+    for (const d of lista) {
+      const linha = document.createElement("div");
+      linha.className = "linha";
+      linha.innerHTML = `<b>?</b><span></span><small></small>`;
+      linha.querySelector("span").textContent = d.type || "dano";
+      linha.querySelector("small").textContent = d.detail || d.expr || "";
+      zona.appendChild(linha);
+      const valor = Math.max(0, d.total);
+      somaTotal += valor;
+      await girar(linha.querySelector("b"), 8, valor, 450);
+      await espera(reduzMovimento ? 0 : 150);
+    }
+    if (lista.length > 1) {
+      const linha = document.createElement("div");
+      linha.className = "linha total";
+      linha.innerHTML = `<b>${somaTotal}</b><span>dano total</span>`;
+      zona.appendChild(linha);
+    }
+    duracaoTotal = 2600;
+  }
+
+  await espera(duracaoTotal);
+  $("card").classList.add("sai");
+  await espera(350);
+  try { await OBR.popover.close(POPOVER); } catch (e) { /* já fechou */ }
+}
+
+OBR.onReady(() => { animar(); });
+</script>
+</body>
+</html>
