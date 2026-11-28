@@ -411,12 +411,20 @@ async function executarSync(c, alto) {
     const topo = item.position.y - ((g.offset && g.offset.y) || 0) * f * item.scale.y;
 
     const meta = { [UI_KEY]: { charId: c.id } };
-    const comum = (b) => b.layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
-      .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta);
+    const baseZ = Date.now();
+    let ordem = 0;
+    const comum = (b) => {
+      b.layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true)
+        .disableAttachmentBehavior(["ROTATION", "SCALE"]).metadata(meta);
+      // Ordem de empilhamento explícita: o que é criado depois fica na frente.
+      if (typeof b.disableAutoZIndex === "function") b.disableAutoZIndex(true);
+      if (typeof b.zIndex === "function") b.zIndex(baseZ + ordem++);
+      return b;
+    };
 
-    const retangulo = (x, y, w, h, cor, contorno) => {
+    const retangulo = (x, y, w, h, cor, contorno, opacidade = 1) => {
       const b = buildShape().shapeType("RECTANGLE").width(w).height(h).position({ x, y })
-        .fillColor(cor).fillOpacity(1);
+        .fillColor(cor).fillOpacity(opacidade);
       if (contorno) b.strokeColor("#000000").strokeOpacity(1).strokeWidth(contorno);
       else b.strokeWidth(0).strokeOpacity(0);
       return comum(b).build();
@@ -428,21 +436,24 @@ async function executarSync(c, alto) {
         .textAlign("CENTER").textAlignVertical("MIDDLE").padding(0)
         .fillColor("#ffffff").fillOpacity(1).strokeWidth(0)).build();
 
-    // Barra de vida: faixa inteira logo acima do token.
+    // Barra de vida acima do token. A parte cheia e a parte vazia ficam lado a lado
+    // (sem uma cobrir a outra), a moldura vem depois e o texto por último, na frente.
     const altBarra = Math.max(dpi * 0.17, 14);
     const yBarra = topo - altBarra - 3;
     const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
     const corVida = razao > 0.5 ? "#2e8b45" : razao > 0.25 ? "#b8860b" : "#b83a33";
-    const miolo = largura - 4;
+    const larguraCheia = largura * razao;
 
-    const novos = [retangulo(esquerda, yBarra, largura, altBarra, "#15151c", 2)];
-    if (razao > 0) {
-      novos.push(retangulo(esquerda + 2, yBarra + 2, Math.max(miolo * razao, 1), altBarra - 4, corVida, 0));
+    const novos = [];
+    if (razao < 1) {
+      novos.push(retangulo(esquerda + larguraCheia, yBarra, largura - larguraCheia, altBarra, "#1d1d27", 0));
     }
+    if (razao > 0) novos.push(retangulo(esquerda, yBarra, larguraCheia, altBarra, corVida, 0));
+    novos.push(retangulo(esquerda, yBarra, largura, altBarra, "#000000", 2, 0));
     novos.push(texto(esquerda, yBarra, largura, altBarra, `${c.hp}/${c.hpMax}`, altBarra * 0.6));
 
-    // CA: escudo no canto superior direito, dentro da área do token.
-    const s = Math.max(Math.min(largura, altura) * 0.34, 22);
+    // CA: escudo pequeno no canto superior direito, dentro da área do token.
+    const s = Math.max(Math.min(largura, altura) * 0.24, 16);
     const xs = esquerda + largura - s - s * 0.05;
     const ys = topo + s * 0.05;
     novos.push(
@@ -453,7 +464,8 @@ async function executarSync(c, alto) {
     novos.push(texto(xs, ys + s * 0.1, s, s * 0.72, String(c.ac), s * 0.46));
 
     await limparBarra(c);
-    await OBR.scene.items.addItems(novos);
+    // Um item por vez, na ordem: garante que o texto fique por cima do preenchimento.
+    for (const novoItem of novos) await OBR.scene.items.addItems([novoItem]);
   } catch (e) {
     if (alto) aviso("Não consegui atualizar o token: " + (e.message || e));
   }
@@ -521,7 +533,7 @@ const secaoDados = () => `
   <section>
     <h2>Dados</h2>
     <div class="dados">
-      ${DADOS_LIVRES.map((f) => `<button data-act="dado:${f}" aria-label="Rolar d${f}">${f === 100 ? "d%" : "d" + f}</button>`).join("")}
+      ${DADOS_LIVRES.map((f) => `<button data-act="dado:${f}" aria-label="Rolar d${f}">d${f}</button>`).join("")}
     </div>
   </section>`;
 
@@ -559,7 +571,7 @@ function htmlResumo(c) {
     <section class="vida">
       <div class="hpbar" aria-label="Pontos de vida"><i></i><span></span></div>
       <div class="row center">
-        <input id="valor" type="number" min="0" placeholder="Valor" aria-label="Valor de dano ou cura">
+        <input id="valor" type="text" autocomplete="off" placeholder="Valor ou dados, ex.: 1d8+3" aria-label="Valor de dano ou cura, aceita dados">
         <button data-act="dano">Dano</button>
         <button data-act="cura">Cura</button>
       </div>
@@ -698,6 +710,28 @@ function atualizarDerivados() {
   set(".hpbar span", `${c.hp} / ${c.hpMax}`);
 }
 
+// Aceita um número ("7") ou dados ("1d8+3"). Com dados, rola, mostra para a mesa e aplica.
+function aplicarVida(c, tipo) {
+  const campo = $("#valor");
+  const texto = campo.value.trim();
+  if (!texto) return;
+  let total;
+  if (/^\d+$/.test(texto)) {
+    total = parseInt(texto, 10);
+  } else {
+    const r = rolarExpressao(texto, false);
+    if (!r) { aviso(`"${texto}" não é válido. Use um número ou dados, como 1d8+3.`); return; }
+    total = Math.max(0, r.total);
+    enviar({
+      kind: "damage", label: tipo === "dano" ? "Dano recebido" : "Cura", char: c.name,
+      mode: "normal", faces: 20, d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false,
+      damage: [{ type: tipo === "dano" ? "dano recebido" : "cura", expr: texto, total, detail: r.detalhe }]
+    });
+  }
+  mudarVida(c, tipo === "dano" ? c.hp - total : c.hp + total);
+  campo.value = "";
+}
+
 function mudarVida(c, valor) {
   c.hp = Math.max(0, Math.min(c.hpMax, valor));
   salvar();
@@ -794,16 +828,8 @@ document.addEventListener("click", (e) => {
     case "editar": editando = true; renderFicha(); break;
     case "concluir": editando = false; renderFicha(); break;
     case "modo": modo = a; marcarModo(); break;
-    case "dano": {
-      const v = inteiro($("#valor").value, 0);
-      if (c && v > 0) mudarVida(c, c.hp - v);
-      $("#valor").value = ""; break;
-    }
-    case "cura": {
-      const v = inteiro($("#valor").value, 0);
-      if (c && v > 0) mudarVida(c, c.hp + v);
-      $("#valor").value = ""; break;
-    }
+    case "dano": if (c) aplicarVida(c, "dano"); break;
+    case "cura": if (c) aplicarVida(c, "cura"); break;
     case "vincular": if (c) vincular(c); break;
     case "desvincular": if (c) desvincular(c); break;
     case "resync": if (c) sincronizarToken(c, true); break;
