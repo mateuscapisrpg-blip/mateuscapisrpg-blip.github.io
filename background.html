@@ -6,7 +6,7 @@
 </head>
 <body>
 <script type="module">
-import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+import { OBR, aplicarDano } from "./lib.js?v=4";
 
 const CANAL = "fichas-dnd/roll";
 const POPOVER = "fichas-dnd-roll";
@@ -20,7 +20,7 @@ async function mostrarAnimacao(rolagem) {
   const largura = await OBR.viewport.getWidth();
   await OBR.popover.open({
     id: POPOVER,
-    url: "/roll.html?v=3#" + encodeURIComponent(JSON.stringify(rolagem)),
+    url: "/roll.html?v=4#" + encodeURIComponent(JSON.stringify(rolagem)),
     width: 380,
     height: 360,
     anchorReference: "POSITION",
@@ -65,6 +65,12 @@ OBR.onReady(() => {
         });
       });
     }
+  });
+
+  // Ataques direcionados: quem é dono da ficha do alvo desconta a vida (jogador ou mestre).
+  OBR.broadcast.onMessage("fichas-dnd/dano", (evento) => {
+    const d = evento.data;
+    if (d && d.tokenId && d.total > 0) aplicarDano(d.tokenId, d.total, OBR.room.id);
   });
 
   OBR.broadcast.onMessage(CANAL, (evento) => {

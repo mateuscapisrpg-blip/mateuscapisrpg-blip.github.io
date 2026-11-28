@@ -1,14 +1,14 @@
 {
   "name": "Fichas D&D",
   "description": "Fichas de personagem com rolagens automáticas de ataque, dano e salvaguardas, animação de dados e histórico.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "manifest_version": 1,
   "action": {
     "title": "Fichas D&D",
     "icon": "/icon.svg",
-    "popover": "/index.html?v=3",
+    "popover": "/index.html?v=4",
     "width": 460,
     "height": 640
   },
-  "background_url": "/background.html?v=3"
+  "background_url": "/background.html?v=4"
 }

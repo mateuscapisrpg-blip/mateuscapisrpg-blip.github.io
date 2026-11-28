@@ -78,6 +78,7 @@
   .selo { text-align: center; min-height: 20px; font-weight: 650; }
   .selo.g { color: #ffd266; }
   .selo.r { color: #ff8c84; }
+  .selo.ok { color: #7fd48f; }
 
   .dano { margin-top: 10px; display: grid; gap: 6px; }
   .linha {
@@ -116,6 +117,7 @@
   <div class="who" id="who"></div>
   <div class="dice" id="dice"></div>
   <div class="selo" id="selo"></div>
+  <div class="selo" id="selo2"></div>
   <div class="dano" id="dano"></div>
 </div>
 
@@ -209,6 +211,13 @@ async function animar() {
     else if (r.kind === "attack" && r.fumble) { selo.textContent = "Falha crítica"; selo.className = "selo r"; }
     else if (r.mode === "adv") selo.textContent = "Com vantagem";
     else if (r.mode === "dis") selo.textContent = "Com desvantagem";
+
+    if (r.alvo) {
+      const s2 = $("selo2");
+      if (r.alvo.resultado === "acertou") { s2.textContent = `Acertou ${r.alvo.nome}`; s2.className = "selo ok"; }
+      else if (r.alvo.resultado === "errou") { s2.textContent = `Errou ${r.alvo.nome}`; s2.className = "selo r"; }
+      else { s2.textContent = `${r.alvo.nome}: sem ficha, dano não computado`; s2.className = "selo"; }
+    }
 
     await espera(reduzMovimento ? 0 : 600);
   }

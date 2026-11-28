@@ -168,6 +168,18 @@
   label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text); }
   label.chk input { width: 18px; margin: 0; }
 
+  /* ataque direcionado */
+  #alvoBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: #3a3014; border-bottom: 1px solid var(--gold); color: #ffe7a6; font-weight: 600; }
+  #alvoBar[hidden] { display: none; }
+  label.alvo { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); cursor: pointer; flex: none; color: var(--mute); }
+  label.alvo input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  label.alvo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  label.alvo input:checked + svg { stroke: var(--gold); }
+  label.alvo:has(input:checked) { border-color: var(--gold); background: #3a3014; }
+  label.alvo:focus-within { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .dir2 { display: grid; gap: 6px; justify-items: end; flex: none; }
+  .alvo-calc { margin-top: 2px; }
+
   /* histórico */
   .h { padding: 10px 12px; background: var(--panel); border-radius: 10px; margin-bottom: 8px; }
   .h .who { display: flex; gap: 8px; align-items: baseline; }
@@ -198,6 +210,7 @@
     <button data-tab="cb" data-gm hidden>Combate</button>
     <span id="versao" class="mute peq"></span>
   </nav>
+  <div id="alvoBar" hidden><span id="alvoTxt"></span><button data-act="alvo-cancelar">Cancelar</button></div>
   <main id="view"></main>
 </div>
 <div id="toast" role="status"></div>
@@ -210,12 +223,14 @@
 
 <script type="module">
 import OBR, * as SDK from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+import { sincronizarToken, sincronizarMonstro, limparBarra, removerAlvo, definirAviso, ALVO_KEY } from "./lib.js?v=4";
 
 const { buildShape, buildText, buildPath, buildImage } = SDK;
 const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, CLOSE: 5 };
 
 /* ---------- constantes e utilitários ---------- */
 const CANAL = "fichas-dnd/roll";
+const CANAL_DANO = "fichas-dnd/dano"; // dano de ataque direcionado: { tokenId, total }
 const UI_KEY = "fichas-dnd/ui";
 const STORE = "fichas-dnd:personagens";
 const INIT_KEY = "fichas-dnd/iniciativa"; // guardado em cada token: { valor, t }
@@ -224,7 +239,7 @@ const ATRIBUTOS = [
   ["for", "Força"], ["des", "Destreza"], ["con", "Constituição"],
   ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
 ];
-const VERSAO = "v3";
+const VERSAO = "v4";
 const DADOS_LIVRES = [4, 6, 8, 10, 12, 20, 100];
 const MON_STORE = "fichas-dnd:monstros";   // biblioteca de monstros (navegador do mestre)
 const MON_KEY = "fichas-dnd/monstro";      // no token da instância: { iid }
@@ -263,7 +278,7 @@ function normalizar(c) {
     ...base, ...c,
     abil: { ...base.abil, ...(c.abil || {}) },
     saves: { ...(c.saves || {}) },
-    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, ...a, damage: a.damage || [] }))
+    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [] }))
   };
 }
 
@@ -351,7 +366,8 @@ function rolagemPublica(r) {
     mode: "normal", faces: r.faces || 20, oculto: true,
     d20: r.d20 ? [r.total] : null, used: 0, mod: 0, total: r.total,
     crit: false, fumble: false,
-    damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total }))
+    damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total })),
+    alvo: r.alvo ? { nome: r.alvo.nome, resultado: r.alvo.resultado } : undefined
   };
 }
 
@@ -425,6 +441,7 @@ function atacar(c, i, monstro) {
     aviso("Há um dano com expressão inválida. Use algo como 1d8+3.");
     return;
   }
+  if (a.target) { escolherAlvo(c, i, monstro); return; }
   const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit));
   // Falha crítica sempre erra, então não rola o dano.
   if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
@@ -443,133 +460,6 @@ function soDano(c, i, monstro) {
 }
 
 /* ---------- token: barra de vida (acima) e CA (canto superior direito) ---------- */
-async function limparBarra(c) {
-  const antigos = await OBR.scene.items.getItems(
-    (i) => i.metadata[UI_KEY] && i.metadata[UI_KEY].charId === c.id
-  );
-  if (antigos.length) await OBR.scene.items.deleteItems(antigos.map((i) => i.id));
-}
-
-// Escudo desenhado em uma caixa de 100 x 112 unidades, escalado para "s" de largura.
-function comandosEscudo(s) {
-  const k = s / 100;
-  const p = (x, y) => [x * k, y * k];
-  return [
-    [PC.MOVE, ...p(8, 14)],
-    [PC.LINE, ...p(50, 4)],
-    [PC.LINE, ...p(92, 14)],
-    [PC.LINE, ...p(92, 56)],
-    [PC.CUBIC, ...p(92, 86), ...p(70, 102), ...p(50, 108)],
-    [PC.CUBIC, ...p(30, 102), ...p(8, 86), ...p(8, 56)],
-    [PC.CLOSE]
-  ];
-}
-
-async function desenharBarra(e, alto) {
-  if (!e.tokenId) return;
-  try {
-    const [item] = await OBR.scene.items.getItems([e.tokenId]);
-    if (!item) { if (alto) aviso("O token vinculado não está nesta cena."); return; }
-
-    const dpi = await OBR.scene.grid.getDpi();
-    const ehImagem = item.type === "IMAGE";
-    const g = (ehImagem && item.grid) || { dpi, offset: { x: 0, y: 0 } };
-    const f = dpi / (g.dpi || dpi);
-    const largura = (ehImagem ? item.image.width : dpi) * f * Math.abs(item.scale.x);
-    const altura = (ehImagem ? item.image.height : dpi) * f * Math.abs(item.scale.y);
-    const esquerda = item.position.x - ((g.offset && g.offset.x) || 0) * f * item.scale.x;
-    const topo = item.position.y - ((g.offset && g.offset.y) || 0) * f * item.scale.y;
-
-    const meta = { [UI_KEY]: { charId: e.id } };
-    const baseZ = Date.now();
-    let ordem = 0;
-    // "jogador": barra normal. "gm": só o mestre vê (nunca vira visível sozinha).
-    // "publico": só a barra, sem números, e acompanha a visibilidade do token.
-    let variante = "jogador";
-    const comum = (b) => {
-      b.layer("ATTACHMENT").attachedTo(item.id).locked(true).disableHit(true).metadata(meta);
-      if (variante === "gm") {
-        b.disableAttachmentBehavior(["ROTATION", "SCALE", "VISIBLE"]).visible(false);
-      } else if (variante === "publico") {
-        b.disableAttachmentBehavior(["ROTATION", "SCALE"]).visible(item.visible !== false);
-      } else {
-        b.disableAttachmentBehavior(["ROTATION", "SCALE"]);
-      }
-      // Ordem de empilhamento explícita: o que é criado depois fica na frente.
-      if (typeof b.disableAutoZIndex === "function") b.disableAutoZIndex(true);
-      if (typeof b.zIndex === "function") b.zIndex(baseZ + ordem++);
-      return b;
-    };
-
-    const retangulo = (x, y, w, h, cor, contorno, opacidade = 1) => {
-      const b = buildShape().shapeType("RECTANGLE").width(w).height(h).position({ x, y })
-        .fillColor(cor).fillOpacity(opacidade);
-      if (contorno) b.strokeColor("#000000").strokeOpacity(1).strokeWidth(contorno);
-      else b.strokeWidth(0).strokeOpacity(0);
-      return comum(b).build();
-    };
-
-    const texto = (x, y, w, h, conteudo, tamanho) =>
-      comum(buildText().textType("PLAIN").plainText(conteudo).width(w).height(h)
-        .position({ x, y }).fontSize(tamanho).fontWeight(700).lineHeight(1)
-        .textAlign("CENTER").textAlignVertical("MIDDLE").padding(0)
-        .fillColor("#ffffff").fillOpacity(1).strokeWidth(0)).build();
-
-    const altBarra = Math.max(dpi * 0.17, 14);
-    const yBarra = topo - altBarra - 3;
-    const razao = e.hpMax > 0 ? Math.max(0, Math.min(1, e.hp / e.hpMax)) : 0;
-    const corVida = razao > 0.5 ? "#2e8b45" : razao > 0.25 ? "#b8860b" : "#b83a33";
-    const larguraCheia = largura * razao;
-    const s = Math.max(Math.min(largura, altura) * 0.24, 16);
-    const xs = esquerda + largura - s - s * 0.05;
-    const ys = topo + s * 0.05;
-    const novos = [];
-
-    // Parte cheia e parte vazia ficam lado a lado, a moldura vem depois e o texto por último.
-    const barra = (comTexto) => {
-      if (razao < 1) {
-        novos.push(retangulo(esquerda + larguraCheia, yBarra, largura - larguraCheia, altBarra, "#1d1d27", 0));
-      }
-      if (razao > 0) novos.push(retangulo(esquerda, yBarra, larguraCheia, altBarra, corVida, 0));
-      novos.push(retangulo(esquerda, yBarra, largura, altBarra, "#000000", 2, 0));
-      if (comTexto) novos.push(texto(esquerda, yBarra, largura, altBarra, `${e.hp}/${e.hpMax}`, altBarra * 0.6));
-    };
-    const escudo = () => {
-      novos.push(
-        comum(buildPath().commands(comandosEscudo(s)).position({ x: xs, y: ys })
-          .fillColor("#2f5fa8").fillOpacity(1)
-          .strokeColor("#cdd9f0").strokeOpacity(1).strokeWidth(Math.max(s * 0.05, 1.5))).build()
-      );
-      novos.push(texto(xs, ys + s * 0.1, s, s * 0.72, String(e.ac), s * 0.46));
-    };
-
-    if (e.tipo === "monstro") {
-      // Jogadores só veem a barra (sem números) se o mestre liberou; vida e CA em números são só do mestre.
-      if (e.revelarVida) { variante = "publico"; barra(false); }
-      variante = "gm"; barra(true); escudo();
-    } else {
-      variante = "jogador"; barra(true); escudo();
-    }
-
-    await limparBarra(e);
-    // Um item por vez, na ordem: garante que o texto fique por cima do preenchimento.
-    for (const novoItem of novos) await OBR.scene.items.addItems([novoItem]);
-  } catch (erro) {
-    if (alto) aviso("Não consegui atualizar o token: " + (erro.message || erro));
-  }
-}
-
-// Todas as atualizações entram numa fila, uma de cada vez, para não se misturarem.
-let filaSync = Promise.resolve();
-function sincronizarEntidade(e, alto) {
-  filaSync = filaSync.then(() => desenharBarra(e, alto)).catch(() => {});
-  return filaSync;
-}
-const sincronizarToken = (c, alto) => sincronizarEntidade(
-  { id: c.id, tokenId: c.tokenId, hp: c.hp, hpMax: c.hpMax, ac: c.ac, tipo: "jogador" }, alto);
-const sincronizarMonstro = (m, alto) => sincronizarEntidade(
-  { id: m.iid, tokenId: m.tokenId, hp: m.hp, hpMax: m.hpMax, ac: m.ac, tipo: "monstro", revelarVida: m.revelarVida }, alto);
-
 function agendarSync() {
   clearTimeout(timerSync);
   const c = atual();
@@ -583,7 +473,7 @@ async function vincular(c) {
     if (!sel || sel.length !== 1) { aviso("Selecione exatamente um token no mapa."); return; }
     const [item] = await OBR.scene.items.getItems(sel);
     if (!item) { aviso("Não encontrei o token selecionado."); return; }
-    if (c.tokenId && c.tokenId !== item.id) await limparBarra(c);
+    if (c.tokenId && c.tokenId !== item.id) { await limparBarra(c); await removerAlvo(c.tokenId); }
     c.tokenId = item.id;
     salvar();
     await sincronizarToken(c, true);
@@ -594,7 +484,7 @@ async function vincular(c) {
 }
 
 async function desvincular(c) {
-  try { await limparBarra(c); } catch (e) { /* cena fechada */ }
+  try { await limparBarra(c); await removerAlvo(c.tokenId); } catch (e) { /* cena fechada */ }
   c.tokenId = null;
   salvar();
   renderFicha();
@@ -622,6 +512,10 @@ function renderLista() {
       </button>`).join("")}</div>`
     : `<div class="vazio">Nenhum personagem ainda.<br>Crie o primeiro para começar a rolar dados.</div>`}`;
 }
+
+const ICONE_ALVO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>`;
+const alvoToggle = (atributos, ligado) =>
+  `<label class="alvo" title="Ataque direcionado: você escolhe o token alvo no mapa"><input type="checkbox" ${atributos} ${ligado ? "checked" : ""} aria-label="Ataque direcionado">${ICONE_ALVO}</label>`;
 
 const secaoDados = () => `
   <section>
@@ -704,9 +598,12 @@ function htmlResumo(c) {
             ? a.damage.map((d) => esc(`${d.dice} ${d.type}`.trim())).join(" + ")
             : "sem dano cadastrado"}</span>
         </div>
-        <div class="bt">
-          <button data-act="so-dano:${i}">Só dano</button>
-          <button class="primary" data-act="atacar:${i}">Atacar</button>
+        <div class="dir2">
+          ${alvoToggle(`data-alvo="${i}"`, a.target)}
+          <div class="bt">
+            <button data-act="so-dano:${i}">Só dano</button>
+            <button class="primary" data-act="atacar:${i}">Atacar</button>
+          </div>
         </div>
       </div>`).join("")
       : `<p class="mute">Nenhum ataque ainda. Use "Editar ficha" para adicionar.</p>`}
@@ -773,6 +670,7 @@ function htmlAtaquesEdicao(c) {
         <div class="row">
           <label class="grow">Nome<input data-path="attacks.${i}.name" value="${esc(a.name)}" placeholder="Espada longa"></label>
           <label class="hit">Acerto<input type="number" data-path="attacks.${i}.hit" value="${inteiro(a.hit)}"></label>
+          ${alvoToggle(`data-path="attacks.${i}.target"`, a.target)}
           <button class="x" data-act="del-ataque:${i}" aria-label="Remover ataque">✕</button>
         </div>
         ${a.damage.map((d, j) => `
@@ -851,10 +749,22 @@ function lerHist() {
   try { return JSON.parse(localStorage.getItem(chaveHist()) || "[]"); } catch (e) { return []; }
 }
 
+function alvoHTML(r) {
+  if (!r.alvo) return "";
+  const t = r.alvo;
+  const nome = `<b>${esc(t.nome)}</b>`;
+  if (t.resultado === "acertou") {
+    return `<div class="calc">Alvo ${nome}: <em class="g">acertou</em>${t.dano ? `, ${t.dano} de dano descontado da vida` : ""}</div>`;
+  }
+  if (t.resultado === "errou") return `<div class="calc">Alvo ${nome}: <em class="r">errou</em></div>`;
+  return `<div class="calc">Alvo ${nome} sem ficha: o dano não foi computado automaticamente.</div>`;
+}
+
 function contaHTML(r) {
   let s = "";
   if (r.oculto) {
     if (r.d20) s += `<div class="calc">Resultado: <strong>${r.total}</strong></div>`;
+    s += alvoHTML(r);
     for (const d of r.damage || []) {
       s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}</div>`;
     }
@@ -870,6 +780,7 @@ function contaHTML(r) {
     if (r.kind === "attack" && r.fumble) s += ` <em class="r">falha crítica</em>`;
     s += `</div>`;
   }
+  s += alvoHTML(r);
   for (const d of r.damage || []) {
     s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")} <span class="mute">(${esc(d.detail || d.expr)})</span></div>`;
   }
@@ -894,6 +805,17 @@ function renderHistorico() {
 
 window.addEventListener("storage", (e) => {
   if (aba === "hist" && e.key === chaveHist()) renderHistorico();
+  const digitando = () => view.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+  // O fundo da extensão aplica o dano de ataques direcionados e grava aqui.
+  if (e.key === STORE) {
+    personagens = carregar();
+    if (aba === "fichas" && abertoId) { if (digitando()) atualizarDerivados(); else renderFicha(); }
+    else if (aba === "fichas") renderLista();
+  }
+  if (e.key === chaveCombate()) {
+    combate = lerCombate();
+    if (aba === "cb" && !digitando()) renderCombate();
+  }
 });
 
 /* ---------- eventos ---------- */
@@ -990,12 +912,13 @@ document.addEventListener("click", (e) => {
     case "cb-atk": { const m = instancia(a); if (m) atacar(m, inteiro(b), m); break; }
     case "cb-dmg": { const m = instancia(a); if (m) soDano(m, inteiro(b), m); break; }
     case "cb-limpar": limparCombate(); break;
+    case "alvo-cancelar": cancelarAlvo(); break;
     case "novo-ataque": case "del-ataque": case "novo-dano": case "del-dano":
       editarAtaques(acao, a, b); break;
     case "excluir":
       // Sem janela de confirmação (o Owlbear bloqueia): clicar duas vezes.
       if (confirmaExcluir === c.id) {
-        limparBarra(c).catch(() => {});
+        limparBarra(c).catch(() => {}); removerAlvo(c.tokenId);
         personagens = personagens.filter((p) => p.id !== c.id);
         salvar(); abertoId = null; editando = false; confirmaExcluir = null; renderLista();
       } else {
@@ -1024,6 +947,18 @@ const lerTurno = (meta) => {
   return t ? { round: inteiro(t.round), activeId: t.activeId || null } : { round: 0, activeId: null };
 };
 
+// Nome mostrado: o texto (rótulo) do token; se estiver vazio, o nome do token.
+function textoDoToken(item) {
+  const t = item.text;
+  if (!t) return "";
+  if (t.plainText && t.plainText.trim()) return t.plainText.trim();
+  if (Array.isArray(t.richText)) {
+    return t.richText.map((p) => (p.children || []).map((c) => c.text || "").join("")).join(" ").trim();
+  }
+  return "";
+}
+const nomeExibido = (item) => textoDoToken(item) || item.name || "Sem nome";
+
 // A lista é montada a partir dos tokens que têm iniciativa. Token invisível não
 // aparece para jogadores: só o mestre vê, e pode revelar.
 function listaOrdenada() {
@@ -1031,7 +966,7 @@ function listaOrdenada() {
     .filter((i) => souGM || i.visible !== false)
     .map((i) => ({
       id: i.id,
-      nome: i.name || "Sem nome",
+      nome: nomeExibido(i),
       img: i.image && i.image.url,
       valor: inteiro(i.metadata[INIT_KEY].valor, 0),
       t: i.metadata[INIT_KEY].t || 0,
@@ -1157,6 +1092,20 @@ async function rolarIniciativa(c) {
 }
 
 view.addEventListener("change", (e) => {
+  const al = e.target.dataset && e.target.dataset.alvo;
+  if (al !== undefined) {
+    const partes = al.split(":");
+    if (partes.length === 2) {
+      const m = instancia(partes[0]);
+      const ataque = m && m.attacks[inteiro(partes[1])];
+      if (ataque) { ataque.target = e.target.checked; salvarCombate(); }
+    } else {
+      const c = atual();
+      const ataque = c && c.attacks[inteiro(al)];
+      if (ataque) { ataque.target = e.target.checked; salvar(); }
+    }
+    return;
+  }
   const cb = e.target.dataset && e.target.dataset.cb;
   if (cb) {
     const [campo, iid] = cb.split(":");
@@ -1192,6 +1141,11 @@ async function ligarCena() {
     renderIniciativa(false);
   }));
   renderIniciativa(false);
+  // Garante que a CA de fichas já vinculadas esteja publicada nos tokens (usada pelos ataques direcionados).
+  try {
+    personagens.filter((c) => c.tokenId).forEach((c) => sincronizarToken(c, false));
+    combate.forEach((m) => sincronizarMonstro(m, false));
+  } catch (e) { /* sem fichas */ }
 }
 
 /* ---------- biblioteca de monstros e monstros em combate (só mestre) ---------- */
@@ -1206,7 +1160,7 @@ function novoMonstro() {
 function normalizarMonstro(m) {
   return {
     ...novoMonstro(), ...m,
-    attacks: (m.attacks || []).map((a) => ({ name: "", hit: 0, ...a, damage: a.damage || [] }))
+    attacks: (m.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [] }))
   };
 }
 function carregarMonstros() {
@@ -1240,7 +1194,7 @@ function editarAtaques(acao, a, b) {
   const bib = aba === "bib";
   const alvo = bib ? monstroAtual() : atual();
   if (!alvo) return;
-  if (acao === "novo-ataque") alvo.attacks.push({ name: "", hit: 0, damage: [{ dice: "1d8", type: "" }] });
+  if (acao === "novo-ataque") alvo.attacks.push({ name: "", hit: 0, target: false, damage: [{ dice: "1d8", type: "" }] });
   if (acao === "del-ataque") alvo.attacks.splice(inteiro(a), 1);
   if (acao === "novo-dano") alvo.attacks[inteiro(a)].damage.push({ dice: "1d6", type: "" });
   if (acao === "del-dano") alvo.attacks[inteiro(a)].damage.splice(inteiro(b), 1);
@@ -1349,8 +1303,7 @@ async function prepararMonstro(m, botao) {
   try {
     if (!(await OBR.scene.isReady())) { aviso("Abra uma cena primeiro."); return; }
     const iid = uid();
-    const repetidos = combate.filter((x) => x.monsterId === m.id).length;
-    const nome = repetidos === 0 ? m.name : `${m.name} ${repetidos + 1}`;
+    const nome = await nomeParaNovoMonstro(m.name);
     const inst = {
       iid, monsterId: m.id, name: nome, ac: m.ac, hp: m.hpMax, hpMax: m.hpMax,
       iniMod: inteiro(m.iniMod), attacks: JSON.parse(JSON.stringify(m.attacks)),
@@ -1366,6 +1319,13 @@ async function prepararMonstro(m, botao) {
       .metadata({ [INIT_KEY]: { valor: rolagem.total, t: Date.now() }, [MON_KEY]: { iid } })
       .build();
     await OBR.scene.items.addItems([token]);
+    // O nome vai no texto (rótulo) do token, que é o que aparece na iniciativa.
+    await OBR.scene.items.updateItems([token.id], (its) => {
+      const it = its[0];
+      if (!it || !it.text) return;
+      it.text.plainText = nome;
+      if (Array.isArray(it.text.richText)) it.text.richText = [{ type: "paragraph", children: [{ text: nome }] }];
+    });
 
     inst.tokenId = token.id;
     combate.push(inst);
@@ -1417,9 +1377,12 @@ function htmlInstancia(m) {
         <span class="mute peq">${a.damage.length
           ? a.damage.map((d) => esc(`${d.dice} ${d.type}`.trim())).join(" + ") : "sem dano cadastrado"}</span>
       </div>
-      <div class="bt">
-        <button data-act="cb-dmg:${m.iid}:${i}">Só dano</button>
-        <button class="primary" data-act="cb-atk:${m.iid}:${i}">Atacar</button>
+      <div class="dir2">
+        ${alvoToggle(`data-alvo="${m.iid}:${i}"`, a.target)}
+        <div class="bt">
+          <button data-act="cb-dmg:${m.iid}:${i}">Só dano</button>
+          <button class="primary" data-act="cb-atk:${m.iid}:${i}">Atacar</button>
+        </div>
       </div>
     </div>`).join("") : `<p class="mute peq">Este monstro não tem ataques.</p>`}
   </article>`;
@@ -1497,10 +1460,98 @@ async function limparCombate() {
   renderCombate();
   for (const m of lista) { try { await limparBarra({ id: m.iid }); } catch (e) { /* cena fechada */ } }
   const ids = lista.map((m) => m.tokenId).filter(Boolean);
-  if (ids.length) await alterarTokens(ids, (its) => its.forEach((i) => delete i.metadata[MON_KEY]));
+  if (ids.length) await alterarTokens(ids, (its) => its.forEach((i) => { delete i.metadata[MON_KEY]; delete i.metadata[ALVO_KEY]; }));
+}
+
+/* ---------- ataques direcionados ---------- */
+let esperandoAlvo = null; // { c, i, monstro, pronto }
+
+function cancelarAlvo() {
+  esperandoAlvo = null;
+  $("#alvoBar").hidden = true;
+}
+
+async function escolherAlvo(c, i, monstro) {
+  try {
+    if (!(await OBR.scene.isReady())) { aviso("Abra uma cena para escolher o alvo."); return; }
+  } catch (e) {
+    aviso("Abra a extensão dentro de uma sala do Owlbear.");
+    return;
+  }
+  const pedido = { c, i, monstro, pronto: false };
+  esperandoAlvo = pedido;
+  $("#alvoTxt").textContent = `Clique no token alvo do ataque "${c.attacks[i].name || "sem nome"}".`;
+  $("#alvoBar").hidden = false;
+  // Limpa a seleção para que qualquer clique num token seja notado como a escolha do alvo.
+  try { await OBR.player.deselect(); } catch (e) { /* segue assim mesmo */ }
+  setTimeout(() => { if (esperandoAlvo === pedido) pedido.pronto = true; }, 350);
+}
+
+async function alvoEscolhido(selecao) {
+  const pedido = esperandoAlvo;
+  if (!pedido) return;
+  if (!selecao || !selecao.length) { pedido.pronto = true; return; }
+  if (!pedido.pronto) return;
+  cancelarAlvo();
+  try {
+    const [item] = await OBR.scene.items.getItems([selecao[0]]);
+    if (!item) { aviso("Não encontrei o token escolhido."); return; }
+    atacarAlvo(pedido.c, pedido.i, pedido.monstro, item);
+  } catch (e) {
+    aviso("Não consegui usar esse alvo: " + (e.message || e));
+  }
+}
+
+// Alvo com ficha: compara o acerto com a CA e, se acertou, rola o dano e desconta a vida.
+// Alvo sem ficha: rola tudo como um ataque normal e avisa que o dano não foi computado.
+async function atacarAlvo(c, i, monstro, alvoItem) {
+  const a = c.attacks[i];
+  const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit));
+  const nomeAlvo = textoDoToken(alvoItem) || alvoItem.name || "Token";
+  const info = alvoItem.metadata[ALVO_KEY];
+  let acertou = false;
+  let dano = 0;
+
+  if (!info) {
+    if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+    rolagem.alvo = { nome: nomeAlvo, resultado: "sem_ficha" };
+  } else {
+    acertou = !rolagem.fumble && (rolagem.crit || rolagem.total >= inteiro(info.ac));
+    if (acertou) {
+      rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+      dano = rolagem.damage.reduce((t, d) => t + Math.max(0, d.total), 0);
+    }
+    rolagem.alvo = { nome: nomeAlvo, resultado: acertou ? "acertou" : "errou", dano: acertou ? dano : undefined };
+  }
+
+  await enviar(rolagem, monstro);
+  if (acertou && dano > 0) {
+    try {
+      await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, total: dano }, { destination: "ALL" });
+    } catch (e) {
+      aviso("Não consegui descontar o dano da vida do alvo.");
+    }
+  }
+}
+
+// "Goblin", "Goblin 2", "Goblin 3"...: olha quem já está na iniciativa (e na lista de combate).
+async function nomeParaNovoMonstro(base) {
+  const usados = combate.map((x) => x.name);
+  try {
+    const itens = await OBR.scene.items.getItems((i) => i.metadata[INIT_KEY] !== undefined);
+    usados.push(...itens.map(nomeExibido));
+  } catch (e) { /* sem cena */ }
+  const re = new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?: (\\d+))?$");
+  let maior = 0;
+  for (const nome of usados) {
+    const m = re.exec(String(nome).trim());
+    if (m) maior = Math.max(maior, m[1] ? parseInt(m[1], 10) : 1);
+  }
+  return maior === 0 ? base : `${base} ${maior + 1}`;
 }
 
 /* ---------- início ---------- */
+definirAviso(aviso);
 $("#versao").textContent = VERSAO;
 render();
 OBR.onReady(async () => {
@@ -1513,6 +1564,7 @@ OBR.onReady(async () => {
   OBR.player.onChange((jogador) => {
     const gm = jogador.role === "GM";
     if (gm !== souGM) { souGM = gm; atualizarNav(); render(); }
+    alvoEscolhido(jogador.selection);
   });
   OBR.scene.onReadyChange((pronta) => {
     if (pronta) ligarCena();
