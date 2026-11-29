@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Fichas D&amp;D (fundo)</title>
+</head>
+<body>
+<script type="module">
+import { OBR, aplicarDano, marcarTurno } from "./lib-v6.js";
+
+const CANAL = "fichas-dnd/roll";
+const POPOVER = "fichas-dnd-roll";
+const MAX_HISTORICO = 200;
+
+let souGM = false;
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function mostrarAnimacao(rolagem) {
+  try { await OBR.popover.close(POPOVER); } catch (e) { /* não estava aberto */ }
+  await espera(120);
+  const largura = await OBR.viewport.getWidth();
+  await OBR.popover.open({
+    id: POPOVER,
+    url: "/rolagem-v6.html#" + encodeURIComponent(JSON.stringify(rolagem)),
+    width: 380,
+    height: Math.min(700, 340 + (rolagem.damage ? rolagem.damage.length : 0) * 42),
+    anchorReference: "POSITION",
+    anchorPosition: { left: largura / 2, top: 70 },
+    anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
+    transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
+    hidePaper: true,
+    disableClickAway: true
+  });
+}
+
+OBR.onReady(() => {
+  const chave = "fichas-dnd:hist:" + OBR.room.id;
+
+  // Botão direito num token: adicionar/remover da iniciativa (funciona sem ficha).
+  const INIT_KEY = "fichas-dnd/iniciativa";
+  const base = [
+    { key: "type", value: "IMAGE" },
+    { key: "layer", value: "MAP", operator: "!=" }
+  ];
+  OBR.contextMenu.create({
+    id: "fichas-dnd/menu-iniciativa",
+    icons: [
+      {
+        icon: "/icon.svg",
+        label: "Adicionar à iniciativa",
+        filter: { every: [...base, { key: ["metadata", INIT_KEY], value: undefined }], permissions: ["UPDATE"] }
+      },
+      {
+        icon: "/icon.svg",
+        label: "Remover da iniciativa",
+        filter: { every: [...base, { key: ["metadata", INIT_KEY], value: undefined, operator: "!=" }], permissions: ["UPDATE"] }
+      }
+    ],
+    onClick(contexto) {
+      const jaTem = contexto.items.every((i) => i.metadata[INIT_KEY] !== undefined);
+      const agora = Date.now();
+      return OBR.scene.items.updateItems(contexto.items, (itens) => {
+        itens.forEach((item, n) => {
+          if (jaTem) delete item.metadata[INIT_KEY];
+          else item.metadata[INIT_KEY] = { valor: 0, t: agora + n };
+        });
+      });
+    }
+  });
+
+  // Indicador da vez na iniciativa: só o mestre desenha, para não duplicar.
+  let desligarMarca = null;
+  const sincronizarMarca = (meta) => {
+    const t = meta && meta["fichas-dnd/turno"];
+    marcarTurno(t && t.round > 0 ? t.activeId : null);
+  };
+  async function iniciarMarca() {
+    if (desligarMarca) { desligarMarca(); desligarMarca = null; }
+    if (!souGM) return;
+    try {
+      if (!(await OBR.scene.isReady())) return;
+      desligarMarca = OBR.scene.onMetadataChange(sincronizarMarca);
+      sincronizarMarca(await OBR.scene.getMetadata());
+    } catch (e) { /* sem cena */ }
+  }
+  OBR.player.getRole().then((papel) => { souGM = papel === "GM"; iniciarMarca(); });
+  OBR.player.onChange((jogador) => {
+    const gm = jogador.role === "GM";
+    if (gm !== souGM) { souGM = gm; iniciarMarca(); }
+  });
+  OBR.scene.onReadyChange(() => iniciarMarca());
+
+  // Ataques direcionados: quem é dono da ficha do alvo desconta a vida (jogador ou mestre).
+  OBR.broadcast.onMessage("fichas-dnd/dano", (evento) => {
+    const d = evento.data;
+    if (d && d.tokenId && d.total > 0) aplicarDano(d.tokenId, d.total, OBR.room.id);
+  });
+
+  OBR.broadcast.onMessage(CANAL, (evento) => {
+    const rolagem = evento.data;
+    if (!rolagem || typeof rolagem !== "object") return;
+    // Rolagem privada de jogador: só o mestre e quem rolou veem.
+    if (rolagem.priv === "jogador" && !souGM && rolagem.de !== OBR.player.id) return;
+
+    try {
+      const historico = JSON.parse(localStorage.getItem(chave) || "[]");
+      if (!historico.some((h) => h.id === rolagem.id)) {
+        historico.push(rolagem);
+        localStorage.setItem(chave, JSON.stringify(historico.slice(-MAX_HISTORICO)));
+      }
+    } catch (e) { /* histórico é opcional */ }
+
+    mostrarAnimacao(rolagem).catch((e) => console.error("Fichas D&D:", e));
+  });
+});
+</script>
+</body>
+</html>
