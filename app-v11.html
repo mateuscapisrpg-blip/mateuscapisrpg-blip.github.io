@@ -269,6 +269,9 @@
   .h .who { display: flex; gap: 8px; align-items: baseline; }
   .h .who time { margin-left: auto; color: var(--mute); font-size: 12px; }
   .h .pl { color: var(--mute); font-size: 12px; }
+  .h .who .icone { padding: 4px 6px; }
+  .h.desfeito { opacity: .65; }
+  .h.log { border-left: 3px solid var(--gold); }
   .h .what { margin: 2px 0; font-weight: 600; }
   .h .calc, .h .dl { font-size: 13px; color: #cfcde0; }
   .h s { color: var(--mute); }
@@ -326,6 +329,7 @@ const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, C
 
 /* ---------- constantes e utilitários ---------- */
 const CANAL = "fichas-dnd/roll";
+const CANAL_DESFAZER = "fichas-dnd/desfazer"; // pedido de desfazer: { rollId, tokenId, por, publico }
 const CANAL_DANO = "fichas-dnd/dano"; // dano de ataque direcionado: { tokenId, total, partes: [{ type, total }] }
 const UI_KEY = "fichas-dnd/ui";
 const STORE = "fichas-dnd:personagens";
@@ -479,12 +483,12 @@ function rolarDado(faces, m) {
 // Versão da rolagem de monstro que os jogadores podem ver: só o resultado final.
 function rolagemPublica(r) {
   return {
-    id: r.id, t: r.t, player: r.player, kind: r.kind, label: r.label, char: r.char,
+    id: r.id, t: r.t, rodada: r.rodada, player: r.player, kind: r.kind, label: r.label, char: r.char,
     mode: "normal", faces: r.faces || 20, oculto: true,
     d20: r.d20 ? [r.total] : null, used: 0, mod: 0, total: r.total,
     crit: !!r.crit, fumble: false,
     damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total, efeito: d.efeito })),
-    alvo: r.alvo ? { nome: r.alvo.nome, resultado: r.alvo.resultado } : undefined
+    alvo: r.alvo ? { nome: r.alvo.nome, resultado: r.alvo.resultado, tokenId: r.alvo.tokenId, desf: r.alvo.desf } : undefined
   };
 }
 
@@ -494,6 +498,8 @@ async function enviar(rolagem, monstro) {
   rolagem.id = uid();
   rolagem.t = Date.now();
   rolagem.player = nomeJogador;
+  if (turno && turno.round > 0) rolagem.rodada = turno.round;
+  if (monstro) rolagem.publico = !!monstro.revelarRolagens; // jogadores veem este ataque?
   try {
     if (monstro) {
       await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "LOCAL" });
@@ -1016,18 +1022,54 @@ function contaHTML(r) {
   return s;
 }
 
+const ICONE_DESFAZER = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>`;
+
+// Desfazer vale para ataques guiados que tiraram vida: o mestre pode sempre; o jogador, se o alvo for a ficha dele.
+const podeDesfazer = (r) => !!(r.alvo && r.alvo.desf && r.alvo.tokenId && !r.desfeito
+  && (souGM || personagens.some((p) => p.tokenId === r.alvo.tokenId)));
+
+async function pedirDesfazer(rollId) {
+  const r = lerHist().find((h) => h.id === rollId);
+  if (!r || !r.alvo || r.desfeito) return;
+  if (!podeDesfazer(r)) { aviso("Só o mestre ou o dono da ficha atingida pode desfazer."); return; }
+  try {
+    await OBR.broadcast.sendMessage(CANAL_DESFAZER,
+      { rollId, tokenId: r.alvo.tokenId, por: nomeJogador, publico: r.publico !== false }, { destination: "ALL" });
+  } catch (e) { aviso("Não consegui desfazer. Abra a extensão dentro de uma sala do Owlbear."); return; }
+  // Quem devolve a vida é o navegador do dono da ficha: se ele não responder, avisa.
+  setTimeout(() => {
+    const h = lerHist().find((x) => x.id === rollId);
+    if (h && !h.desfeito) aviso("Ninguém desfez o dano: o dono da ficha precisa estar com a extensão aberta na sala.");
+  }, 4000);
+}
+
+const horaRodada = (r) => `${r.rodada ? `Rodada ${r.rodada} · ` : ""}${new Date(r.t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+
+function itemHistorico(r) {
+  if (r.kind === "log") {
+    return `
+      <article class="h log">
+        <div class="who"><b>${esc(r.label)}</b><time>${horaRodada(r)}</time></div>
+        <div class="calc">${esc(r.texto)}</div>
+      </article>`;
+  }
+  return `
+      <article class="h${r.desfeito ? " desfeito" : ""}">
+        <div class="who"><b>${esc(r.char)}</b><span class="pl">${esc(r.player)}</span>
+          <time>${horaRodada(r)}</time>
+          ${podeDesfazer(r) ? `<button class="icone" data-act="desfazer:${esc(r.id)}" aria-label="Desfazer o dano deste ataque" title="Desfazer o dano deste ataque">${ICONE_DESFAZER}</button>` : ""}</div>
+        <div class="what">${esc(r.label)}</div>
+        ${contaHTML(r)}
+        ${r.desfeito ? `<div class="calc"><em class="r">Dano desfeito por ${esc(r.desfeito.por)}</em></div>` : ""}
+      </article>`;
+}
+
 function renderHistorico() {
   const lista = lerHist().slice().reverse();
   view.innerHTML = `
     <div class="top"><h2 style="margin:0">Histórico de rolagens</h2>
       ${lista.length ? `<button data-act="limpar-hist">Limpar</button>` : ""}</div>
-    ${lista.length ? lista.map((r) => `
-      <article class="h">
-        <div class="who"><b>${esc(r.char)}</b><span class="pl">${esc(r.player)}</span>
-          <time>${new Date(r.t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time></div>
-        <div class="what">${esc(r.label)}</div>
-        ${contaHTML(r)}
-      </article>`).join("")
+    ${lista.length ? lista.map(itemHistorico).join("")
     : `<div class="vazio">Nenhuma rolagem ainda.<br>Elas aparecem aqui assim que alguém rolar.</div>`}
     ${lista.length ? `<p class="mute peq">O histórico fica salvo neste navegador e mostra as rolagens vistas enquanto a sala estava aberta.</p>` : ""}`;
 }
@@ -1119,6 +1161,7 @@ document.addEventListener("click", (e) => {
     case "cura": if (c) aplicarVida(c, "cura"); break;
     case "thp": if (c) aplicarThp(c); break;
     case "res-abrir": abrirResistencias(a, b); break;
+    case "desfazer": pedirDesfazer(a); break;
     case "prop-abrir": abrirPropriedades(a, b); break;
     case "res-fechar": fecharModal(); break;
     case "vincular": if (c) vincular(c); break;
@@ -1986,7 +2029,8 @@ async function atacarAlvo(c, i, monstro, alvoItem, soDano) {
     }
     rolagem.alvo = {
       nome: nomeAlvo, resultado: soDano ? "dano" : acertou ? "acertou" : "errou",
-      dano: acertou ? dano : undefined, bruto: acertou ? bruto : undefined
+      dano: acertou ? dano : undefined, bruto: acertou ? bruto : undefined,
+      tokenId: alvoItem.id, desf: acertou && dano > 0
     };
   }
 
@@ -1994,7 +2038,7 @@ async function atacarAlvo(c, i, monstro, alvoItem, soDano) {
   if (acertou && bruto > 0) {
     try {
       const partes = (rolagem.damage || []).map((d) => ({ type: d.type, total: Math.max(0, d.total), ignoraRes: !!d.ignoraRes }));
-      await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, total: bruto, partes }, { destination: "ALL" });
+      await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, total: bruto, partes, rollId: rolagem.id }, { destination: "ALL" });
     } catch (e) {
       aviso("Não consegui descontar o dano da vida do alvo.");
     }
@@ -2166,6 +2210,7 @@ async function enviarLivre(rolagem) {
   rolagem.id = uid();
   rolagem.t = Date.now();
   rolagem.player = nomeJogador;
+  if (turno && turno.round > 0) rolagem.rodada = turno.round;
   try {
     if (privado && souGM) {
       await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "LOCAL" });

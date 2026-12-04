@@ -209,19 +209,40 @@ export async function removerAlvo(tokenId) {
   } catch (e) { /* token já não existe */ }
 }
 
+// Guarda, por rolagem, quanto de vida e de vida temporária cada ataque tirou (neste navegador,
+// que é o do dono da ficha), para que o dano possa ser desfeito depois.
+const chaveDesfazer = (sala) => "fichas-dnd:desfazer:" + sala;
+function lerDesfazer(sala) {
+  try { return JSON.parse(localStorage.getItem(chaveDesfazer(sala)) || "{}") || {}; } catch (e) { return {}; }
+}
+function gravarDesfazer(sala, mapa) {
+  const ids = Object.keys(mapa);
+  for (const id of ids.slice(0, Math.max(0, ids.length - 150))) delete mapa[id]; // guarda só os últimos
+  try { localStorage.setItem(chaveDesfazer(sala), JSON.stringify(mapa)); } catch (e) { /* sem espaço */ }
+}
+function registrarDesfazer(sala, rollId, reg) {
+  if (!rollId || !(reg.hp > 0 || reg.thp > 0)) return;
+  const mapa = lerDesfazer(sala);
+  mapa[rollId] = reg;
+  gravarDesfazer(sala, mapa);
+}
+
 // Desconta dano da ficha que estiver ligada ao token. Só o dono da ficha a tem guardada
 // no navegador: o jogador, para o personagem dele; o mestre, para os monstros em combate.
 // "partes" ([{ type, total }]) permite aplicar resistências e imunidades; sem ela vale o total cheio.
-export function aplicarDano(tokenId, total, salaId, partes) {
+// "rollId" liga o dano à rolagem, para poder desfazê-lo.
+export function aplicarDano(tokenId, total, salaId, partes, rollId) {
   const temPartes = Array.isArray(partes) && partes.length > 0;
   const calcular = (e) => temPartes ? danoEfetivo(partes, e.resist, e.imune) : total;
   try {
     const lista = JSON.parse(localStorage.getItem(STORE) || "[]");
     const c = lista.find((x) => x.tokenId === tokenId);
     if (c) {
+      const antes = { hp: c.hp, thp: Math.max(0, Number(c.thp) || 0) };
       descontarDano(c, calcular(c));
       c.hp = Math.min(c.hpMax, c.hp);
       localStorage.setItem(STORE, JSON.stringify(lista));
+      registrarDesfazer(salaId, rollId, { tipo: "p", id: c.id, tokenId, nome: c.name, hp: antes.hp - c.hp, thp: antes.thp - (Number(c.thp) || 0) });
       sincronizarToken(c, false);
     }
   } catch (e) { /* sem fichas neste navegador */ }
@@ -230,12 +251,45 @@ export function aplicarDano(tokenId, total, salaId, partes) {
     const lista = JSON.parse(localStorage.getItem(chave) || "[]");
     const m = lista.find((x) => x.tokenId === tokenId);
     if (m) {
+      const antes = { hp: m.hp, thp: Math.max(0, Number(m.thp) || 0) };
       descontarDano(m, calcular(m));
       m.hp = Math.min(m.hpMax, m.hp);
       localStorage.setItem(chave, JSON.stringify(lista));
+      registrarDesfazer(salaId, rollId, { tipo: "m", id: m.iid, tokenId, nome: m.name, hp: antes.hp - m.hp, thp: antes.thp - (Number(m.thp) || 0) });
       sincronizarMonstro(m, false);
     }
   } catch (e) { /* sem monstros neste navegador */ }
+}
+
+// Devolve ao alvo o que aquele ataque tirou. Só funciona no navegador que aplicou o dano (o dono
+// da ficha ou o mestre, no caso de monstros). Devolve { nome, hp, thp } ou null se não houver nada a desfazer.
+export function desfazerDano(tokenId, rollId, salaId) {
+  const mapa = lerDesfazer(salaId);
+  const reg = mapa[rollId];
+  if (!reg || reg.desfeito || reg.tokenId !== tokenId) return null;
+  try {
+    if (reg.tipo === "p") {
+      const lista = JSON.parse(localStorage.getItem(STORE) || "[]");
+      const c = lista.find((x) => x.id === reg.id);
+      if (!c) return null;
+      c.thp = Math.max(0, Number(c.thp) || 0) + reg.thp;
+      c.hp = Math.min(c.hpMax, c.hp + reg.hp);
+      localStorage.setItem(STORE, JSON.stringify(lista));
+      sincronizarToken(c, false);
+    } else {
+      const chave = "fichas-dnd:combate:" + salaId;
+      const lista = JSON.parse(localStorage.getItem(chave) || "[]");
+      const m = lista.find((x) => x.iid === reg.id);
+      if (!m) return null;
+      m.thp = Math.max(0, Number(m.thp) || 0) + reg.thp;
+      m.hp = Math.min(m.hpMax, m.hp + reg.hp);
+      localStorage.setItem(chave, JSON.stringify(lista));
+      sincronizarMonstro(m, false);
+    }
+  } catch (e) { return null; }
+  reg.desfeito = true;
+  gravarDesfazer(salaId, mapa);
+  return { nome: reg.nome, hp: reg.hp, thp: reg.thp };
 }
 
 // Indicador de quem é a vez na iniciativa: uma seta amarela acima do token.

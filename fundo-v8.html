@@ -6,10 +6,12 @@
 </head>
 <body>
 <script type="module">
-import { OBR, aplicarDano, marcarTurno } from "./lib-v8.js";
+import { OBR, aplicarDano, desfazerDano, marcarTurno } from "./lib-v8.js";
 
 const CANAL = "fichas-dnd/roll";
 const POPOVER = "fichas-dnd-roll";
+const CANAL_DESFAZER = "fichas-dnd/desfazer"; // pedido: { rollId, tokenId, por, publico }
+const CANAL_LOG = "fichas-dnd/log";           // registro no histórico de todos (sem animação)
 const MAX_HISTORICO = 200;
 
 let souGM = false;
@@ -94,8 +96,49 @@ OBR.onReady(() => {
   OBR.broadcast.onMessage("fichas-dnd/dano", (evento) => {
     const d = evento.data;
     if (d && d.tokenId && (d.total > 0 || (Array.isArray(d.partes) && d.partes.length))) {
-      aplicarDano(d.tokenId, d.total, OBR.room.id, d.partes);
+      aplicarDano(d.tokenId, d.total, OBR.room.id, d.partes, d.rollId);
     }
+  });
+
+  // Desfazer: só quem aplicou o dano (dono da ficha ou mestre, nos monstros) tem como reverter;
+  // os outros navegadores não acham o registro e ignoram. Quem reverte avisa a todos.
+  OBR.broadcast.onMessage(CANAL_DESFAZER, async (evento) => {
+    const d = evento.data;
+    if (!d || !d.rollId || !d.tokenId) return;
+    const r = desfazerDano(d.tokenId, d.rollId, OBR.room.id);
+    if (!r) return;
+    let rodada;
+    try {
+      const meta = await OBR.scene.getMetadata();
+      const t = meta["fichas-dnd/turno"];
+      if (t && t.round > 0) rodada = t.round;
+    } catch (e) { /* sem cena */ }
+    const devolvido = [];
+    if (r.hp > 0) devolvido.push(`${r.hp} PV`);
+    if (r.thp > 0) devolvido.push(`${r.thp} PV temporários`);
+    const por = String(d.por || "Alguém").slice(0, 60);
+    try {
+      await OBR.broadcast.sendMessage(CANAL_LOG, {
+        id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36), t: Date.now(), kind: "log",
+        label: "Dano desfeito", char: r.nome, player: por, rollId: d.rollId, rodada,
+        texto: `${por} desfez o dano em ${r.nome}: ${devolvido.join(" e ")} devolvidos.`,
+        soGM: d.publico === false
+      }, { destination: "ALL" });
+    } catch (e) { /* sem conexão */ }
+  });
+
+  OBR.broadcast.onMessage(CANAL_LOG, (evento) => {
+    const l = evento.data;
+    if (!l || l.kind !== "log" || !l.id) return;
+    if (l.soGM && !souGM) return; // o ataque original era escondido dos jogadores
+    try {
+      const historico = JSON.parse(localStorage.getItem(chave) || "[]");
+      if (historico.some((h) => h.id === l.id)) return;
+      const original = historico.find((h) => h.id === l.rollId);
+      if (original) original.desfeito = { por: l.player, t: l.t };
+      historico.push(l);
+      localStorage.setItem(chave, JSON.stringify(historico.slice(-MAX_HISTORICO)));
+    } catch (e) { /* histórico é opcional */ }
   });
 
   OBR.broadcast.onMessage(CANAL, (evento) => {
