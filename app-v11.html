@@ -344,7 +344,8 @@ const PROPRIEDADES = [
   ["armas-grandes", "Mestre de armas grandes", "Ao rolar os dados de dano, 1 e 2 viram 3."],
   ["critico-aumentado", "Crítico aumentado", "O ataque é crítico com 19 ou 20 no acerto."],
   ["adepto-elemental", "Adepto elemental", "O dano ignora resistências e, ao rolar o dano, 1 conta como 2."],
-  ["brigao", "Brigão de Taverna", "Ao rolar 1 num dado de dano, rerrola esse dado uma vez."]
+  ["brigao", "Brigão de Taverna", "Ao rolar 1 num dado de dano, rerrola esse dado uma vez."],
+  ["ataque-multiplo", "Ataque múltiplo", "Ao atacar, pergunta quantos ataques fazer e rola todos, com as configurações atuais (vantagem, desvantagem...)."]
 ];
 const listaProps = (l) => PROPRIEDADES.map((p) => p[0]).filter((k) => Array.isArray(l) && l.includes(k));
 const temProp = (a, k) => listaProps(a && a.props).includes(k);
@@ -567,18 +568,91 @@ function rolarDanos(a, critico) {
   return lista;
 }
 
-function atacar(c, i, monstro) {
+function atacar(c, i, monstro, qtd) {
   const a = c.attacks[i];
   if (a.damage.some((d) => !lerExpressao(d.dice))) {
     aviso("Há um dano com expressão inválida. Use algo como 1d8+3.");
     return;
   }
   if (a.area) { soDano(c, i, monstro); return; } // efeito em área: só as rolagens de dano
-  if (a.target) { escolherAlvo(c, i, monstro); return; }
+  // Ataque múltiplo: primeiro pergunta quantos ataques fazer.
+  if (qtd === undefined && temProp(a, "ataque-multiplo")) { perguntarQuantidade(c, i, monstro); return; }
+  qtd = qtd || 1;
+  if (a.target) { escolherAlvo(c, i, monstro, false, qtd); return; }
+  repetirAtaques(qtd, () => atacarSemAlvo(c, i, monstro), modo);
+}
+
+function atacarSemAlvo(c, i, monstro) {
+  const a = c.attacks[i];
   const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit), limiteCritico(a));
   // Falha crítica sempre erra, então não rola o dano.
   if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
   enviar(rolagem, monstro);
+  return rolagem;
+}
+
+// Faz vários ataques seguidos, todos com a mesma vantagem/desvantagem de quando o jogador clicou.
+// Entre um e outro há uma pausa para a animação de cada rolagem poder ser vista.
+let atacandoVarios = false;
+async function repetirAtaques(qtd, fazer, modoFixo) {
+  if (qtd <= 1) { await fazer(); return; }
+  if (atacandoVarios) { aviso("Espere os ataques anteriores terminarem."); return; }
+  atacandoVarios = true;
+  try {
+    for (let k = 0; k < qtd; k++) {
+      modo = modoFixo || "normal";
+      const rolagem = await fazer();
+      if (k < qtd - 1) {
+        const linhas = rolagem && rolagem.damage ? rolagem.damage.length : 0;
+        await new Promise((r) => setTimeout(r, 3400 + linhas * 600));
+      }
+    }
+  } finally {
+    atacandoVarios = false;
+    if (!modoTravado) modo = "normal";
+    marcarModo();
+  }
+}
+
+// ---- pergunta de quantos ataques
+let modalMulti = null; // { ref, i }
+function perguntarQuantidade(c, i, monstro) {
+  const ref = monstro ? "i" + c.iid : "p" + c.id;
+  modalEstado = null; modalRes = null; modalProp = null;
+  modalMulti = { ref, i };
+  renderModal();
+}
+function renderModalMulti() {
+  const el = $("#modal");
+  const ent = modalMulti && alvoRes(modalMulti.ref);
+  const atk = ent && ent.attacks[modalMulti.i];
+  if (!atk) { modalMulti = null; el.hidden = true; el.innerHTML = ""; return; }
+  const textoModo = modo === "adv" ? "com vantagem" : modo === "dis" ? "com desvantagem" : "sem vantagem ou desvantagem";
+  el.hidden = false;
+  el.innerHTML = `<div class="mdl-painel" role="dialog" aria-modal="true">
+    <h2 style="margin:0">Ataque múltiplo</h2>
+    <p class="mute" style="margin:0">Quantos ataques com <b>${esc(atk.name || "ataque sem nome")}</b>?</p>
+    <label>Quantidade<input id="multiQtd" type="number" min="1" max="20" value="2" inputmode="numeric"></label>
+    <p class="mute peq" style="margin:0">Todos os ataques serão rolados ${textoModo}.</p>
+    <div class="row center">
+      <button class="primary" data-act="multi-ok">Atacar</button>
+      <button data-act="res-fechar">Cancelar</button>
+    </div>
+  </div>`;
+  const campo = el.querySelector("#multiQtd");
+  if (campo) {
+    campo.focus(); campo.select();
+    campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter") confirmarMultiplo(); });
+  }
+}
+function confirmarMultiplo() {
+  const e = modalMulti;
+  if (!e) return;
+  const campo = $("#multiQtd");
+  const n = Math.max(1, Math.min(20, inteiro(campo && campo.value, 1)));
+  const ent = alvoRes(e.ref);
+  fecharModal();
+  if (ent) atacar(ent, e.i, e.ref[0] === "i" ? ent : undefined, n);
 }
 
 function soDano(c, i, monstro) {
@@ -1162,6 +1236,7 @@ document.addEventListener("click", (e) => {
     case "thp": if (c) aplicarThp(c); break;
     case "res-abrir": abrirResistencias(a, b); break;
     case "desfazer": pedirDesfazer(a); break;
+    case "multi-ok": confirmarMultiplo(); break;
     case "prop-abrir": abrirPropriedades(a, b); break;
     case "res-fechar": fecharModal(); break;
     case "vincular": if (c) vincular(c); break;
@@ -1958,16 +2033,16 @@ function cancelarAlvo() {
   $("#alvoBar").hidden = true;
 }
 
-async function escolherAlvo(c, i, monstro, soDano) {
+async function escolherAlvo(c, i, monstro, soDano, qtd) {
   try {
     if (!(await OBR.scene.isReady())) { aviso("Abra uma cena para escolher o alvo."); return; }
   } catch (e) {
     aviso("Abra a extensão dentro de uma sala do Owlbear.");
     return;
   }
-  const pedido = { c, i, monstro, soDano: !!soDano, pronto: false };
+  const pedido = { c, i, monstro, soDano: !!soDano, qtd: qtd || 1, modo, pronto: false };
   esperandoAlvo = pedido;
-  $("#alvoTxt").textContent = `Clique no token alvo ${soDano ? "do dano" : "do ataque"} "${c.attacks[i].name || "sem nome"}".`;
+  $("#alvoTxt").textContent = `Clique no token alvo ${soDano ? "do dano" : "do ataque"} "${c.attacks[i].name || "sem nome"}"${qtd > 1 ? ` (${qtd} ataques)` : ""}.`;
   $("#alvoBar").hidden = false;
   // Limpa a seleção para que qualquer clique num token seja notado como a escolha do alvo.
   try { await OBR.player.deselect(); } catch (e) { /* segue assim mesmo */ }
@@ -1983,7 +2058,7 @@ async function alvoEscolhido(selecao) {
   try {
     const [item] = await OBR.scene.items.getItems([selecao[0]]);
     if (!item) { aviso("Não encontrei o token escolhido."); return; }
-    atacarAlvo(pedido.c, pedido.i, pedido.monstro, item, pedido.soDano);
+    repetirAtaques(pedido.qtd, () => atacarAlvo(pedido.c, pedido.i, pedido.monstro, item, pedido.soDano), pedido.modo);
   } catch (e) {
     aviso("Não consegui usar esse alvo: " + (e.message || e));
   }
@@ -2043,6 +2118,7 @@ async function atacarAlvo(c, i, monstro, alvoItem, soDano) {
       aviso("Não consegui descontar o dano da vida do alvo.");
     }
   }
+  return rolagem;
 }
 
 // "Goblin", "Goblin 2", "Goblin 3"...: olha quem já está na iniciativa (e na lista de combate).
@@ -2498,6 +2574,7 @@ function abrirModal(acao, lista) {
 }
 
 function fecharModal() {
+  modalMulti = null;
   modalProp = null;
   modalRes = null;
   modalEstado = null;
@@ -2507,6 +2584,7 @@ function fecharModal() {
 function renderModal(foco) {
   const el = $("#modal");
   if (!el) return;
+  if (modalMulti) { renderModalMulti(); return; }
   if (modalProp) { renderModalProp(); return; }
   if (modalRes) { renderModalRes(); return; }
   if (!modalEstado) { el.hidden = true; el.innerHTML = ""; return; }
@@ -2528,10 +2606,10 @@ function renderModal(foco) {
           <span>${esc(i.name)} <small class="mute">${esc(cfg.resumo(i))}</small></span></label>`).join("")}</div>
       <div class="row center">
         <button class="primary" data-act="mdl-exportar" ${e.sel.size ? "" : "disabled"}>Exportar${e.sel.size ? ` (${e.sel.size})` : ""}</button>
-        <button data-act="mdl-fechar">Cancelar</button>
+        <button data-act="res-fechar">Cancelar</button>
       </div>`
       : `<h2 style="margin:0">Exportar ${cfg.rotulo}</h2><p class="mute">Não há nada para exportar.</p>
-         <button data-act="mdl-fechar">Fechar</button>`;
+         <button data-act="res-fechar">Fechar</button>`;
   } else if (e.acao === "exportar") {
     corpo = `
       <h2 style="margin:0">Exportação pronta</h2>
@@ -2543,7 +2621,7 @@ function renderModal(foco) {
       ${msg}
       <textarea id="mdlTexto" rows="5" readonly aria-label="Conteúdo exportado">${esc(e.texto)}</textarea>
       <p class="mute peq">Se o download não funcionar, copie o texto e guarde num arquivo .json.</p>
-      <button data-act="mdl-fechar">Fechar</button>`;
+      <button data-act="res-fechar">Fechar</button>`;
   } else {
     corpo = `
       <h2 style="margin:0">Importar ${cfg.rotulo}</h2>
@@ -2553,7 +2631,7 @@ function renderModal(foco) {
       ${msg}
       <div class="row center">
         <button class="primary" data-act="mdl-importar">Importar</button>
-        <button data-act="mdl-fechar">${e.concluido ? "Fechar" : "Cancelar"}</button>
+        <button data-act="res-fechar">${e.concluido ? "Fechar" : "Cancelar"}</button>
       </div>`;
   }
 
@@ -2567,6 +2645,7 @@ function renderModal(foco) {
 const modalEl = $("#modal");
 if (modalEl) {
   modalEl.addEventListener("change", (ev) => {
+    if (modalMulti) return;
     if (modalProp) {
       const k = ev.target.dataset && ev.target.dataset.prop;
       if (k) alternarPropriedade(k, ev.target.checked);
@@ -2592,7 +2671,7 @@ if (modalEl) {
     }
   });
 }
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && (modalEstado || modalRes || modalProp)) fecharModal(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && (modalEstado || modalRes || modalProp || modalMulti)) fecharModal(); });
 
 // ---- exportar
 function paraExportar(lista, item) {
