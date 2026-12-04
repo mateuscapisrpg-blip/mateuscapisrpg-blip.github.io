@@ -180,7 +180,7 @@ async function desenharBarra(e, alto) {
     // Publica a CA no token, para que atacantes (de qualquer cliente) possam compará-la.
     try {
       await OBR.scene.items.updateItems([e.tokenId], (its) => {
-        if (its[0]) its[0].metadata[ALVO_KEY] = { tipo: e.tipo, ac: e.ac };
+        if (its[0]) its[0].metadata[ALVO_KEY] = { tipo: e.tipo, ac: e.ac, resist: listaTipos(e.resist), imune: listaTipos(e.imune) };
       });
     } catch (erro2) { /* sem permissão neste token */ }
   } catch (erro) {
@@ -195,9 +195,9 @@ export function sincronizarEntidade(e, alto) {
   return filaSync;
 }
 export const sincronizarToken = (c, alto) => sincronizarEntidade(
-  { id: c.id, tokenId: c.tokenId, hp: c.hp, hpMax: c.hpMax, thp: c.thp, ac: c.ac, tipo: "jogador" }, alto);
+  { id: c.id, tokenId: c.tokenId, hp: c.hp, hpMax: c.hpMax, thp: c.thp, resist: c.resist, imune: c.imune, ac: c.ac, tipo: "jogador" }, alto);
 export const sincronizarMonstro = (m, alto) => sincronizarEntidade(
-  { id: m.iid, tokenId: m.tokenId, hp: m.hp, hpMax: m.hpMax, thp: m.thp, ac: m.ac, tipo: "monstro", revelarVida: m.revelarVida }, alto);
+  { id: m.iid, tokenId: m.tokenId, hp: m.hp, hpMax: m.hpMax, thp: m.thp, resist: m.resist, imune: m.imune, ac: m.ac, tipo: "monstro", revelarVida: m.revelarVida }, alto);
 
 export async function removerAlvo(tokenId) {
   if (!tokenId) return;

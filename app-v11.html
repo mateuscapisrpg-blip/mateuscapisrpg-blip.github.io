@@ -319,7 +319,7 @@
 
 <script type="module">
 import OBR, * as SDK from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
-import { sincronizarToken, sincronizarMonstro, limparBarra, removerAlvo, definirAviso, ALVO_KEY, TIPOS_DANO, tipoDanoChave, listaTipos, descontarDano } from "./lib-v8.js";
+import { sincronizarToken, sincronizarMonstro, limparBarra, removerAlvo, definirAviso, ALVO_KEY, TIPOS_DANO, tipoDanoChave, listaTipos, descontarDano, danoEfetivo } from "./lib-v8.js";
 
 const { buildShape, buildText, buildPath, buildImage } = SDK;
 const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, CLOSE: 5 };
@@ -363,7 +363,7 @@ const view = $("#view");
 
 function novoPersonagem() {
   return {
-    id: uid(), name: "Novo personagem", ac: 10, hp: 10, hpMax: 10, thp: 0, resist: [], imune: [], prof: 2, iniMod: 0,
+    id: uid(), name: "Novo personagem", ac: 10, hp: 10, hpMax: 10, thp: 0, resist: [], imune: [], saveMod: 0, prof: 2, iniMod: 0,
     abil: { for: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
     saves: {}, attacks: [], tokenId: null
   };
@@ -375,7 +375,7 @@ function normalizar(c) {
     ...base, ...c,
     abil: { ...base.abil, ...(c.abil || {}) },
     saves: { ...(c.saves || {}) },
-    thp: Math.max(0, inteiro(c.thp, 0)), resist: listaTipos(c.resist), imune: listaTipos(c.imune),
+    saveMod: inteiro(c.saveMod, 0), thp: Math.max(0, inteiro(c.thp, 0)), resist: listaTipos(c.resist), imune: listaTipos(c.imune),
     attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [] }))
   };
 }
@@ -464,7 +464,7 @@ function rolagemPublica(r) {
     mode: "normal", faces: r.faces || 20, oculto: true,
     d20: r.d20 ? [r.total] : null, used: 0, mod: 0, total: r.total,
     crit: false, fumble: false,
-    damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total })),
+    damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total, efeito: d.efeito })),
     alvo: r.alvo ? { nome: r.alvo.nome, resultado: r.alvo.resultado } : undefined
   };
 }
@@ -508,7 +508,7 @@ function rolarTeste(c, chave) {
 
 function rolarSalvaguarda(c, chave) {
   const nome = ATRIBUTOS.find((a) => a[0] === chave)[1];
-  const bonus = modificador(c.abil[chave]) + (c.saves[chave] ? c.prof : 0);
+  const bonus = modificador(c.abil[chave]) + (c.saves[chave] ? c.prof : 0) + inteiro(c.saveMod, 0);
   enviar(rolagemD20(c, "save", `Salvaguarda de ${nome}`, bonus));
 }
 
@@ -786,6 +786,11 @@ function htmlEdicao(c) {
       </div>
     </section>
 
+    <section>
+      <label>Modificador geral de salvaguardas<input type="number" data-path="saveMod" value="${inteiro(c.saveMod, 0)}"></label>
+      <p class="mute peq">Somado a todas as salvaguardas (por exemplo, bônus de um item ou magia).</p>
+    </section>
+
     ${htmlAtaquesEdicao(c)}`;
 }
 
@@ -840,7 +845,7 @@ function atualizarDerivados() {
   const set = (sel, txt) => { const el = view.querySelector(sel); if (el) el.textContent = txt; };
   for (const [k] of ATRIBUTOS) {
     const m = modificador(c.abil[k]);
-    const salv = m + (c.saves[k] ? c.prof : 0);
+    const salv = m + (c.saves[k] ? c.prof : 0) + inteiro(c.saveMod, 0);
     set(`[data-mod="${k}"]`, sinal(m));
     set(`[data-teste="${k}"]`, `Teste ${sinal(m)}`);
     set(`[data-salv="${k}"]`, `Salv. ${sinal(salv)}`);
@@ -930,7 +935,10 @@ function alvoHTML(r) {
   const t = r.alvo;
   const nome = `<b>${esc(t.nome)}</b>`;
   if (t.resultado === "acertou") {
-    return `<div class="calc">Alvo ${nome}: <em class="g">acertou</em>${t.dano ? `, ${t.dano} de dano descontado da vida` : ""}</div>`;
+    let extra = "";
+    if (t.dano > 0) extra = `, ${t.dano} de dano descontado da vida${t.bruto > t.dano ? ` (${t.bruto} antes de resistências e imunidades)` : ""}`;
+    else if (t.bruto > 0) extra = `, mas todo o dano foi anulado por resistência ou imunidade`;
+    return `<div class="calc">Alvo ${nome}: <em class="g">acertou</em>${extra}</div>`;
   }
   if (t.resultado === "errou") return `<div class="calc">Alvo ${nome}: <em class="r">errou</em></div>`;
   return `<div class="calc">Alvo ${nome} sem ficha: o dano não foi computado automaticamente.</div>`;
@@ -942,7 +950,7 @@ function contaHTML(r) {
     if (r.d20) s += `<div class="calc">Resultado: <strong>${r.total}</strong></div>`;
     s += alvoHTML(r);
     for (const d of r.damage || []) {
-      s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}</div>`;
+      s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""}</div>`;
     }
     return s;
   }
@@ -958,7 +966,7 @@ function contaHTML(r) {
   }
   s += alvoHTML(r);
   for (const d of r.damage || []) {
-    s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")} <span class="mute">(${esc(d.detail || d.expr)})</span></div>`;
+    s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""} <span class="mute">(${esc(d.detail || d.expr)})</span></div>`;
   }
   if (r.kind === "pool") s += `<div class="calc">Total: <strong>${r.total}</strong></div>`;
   return s;
@@ -1013,6 +1021,20 @@ view.addEventListener("input", (e) => {
     return;
   }
   const caminho = e.target.dataset && e.target.dataset.path;
+  const instEd = aba === "cb" && instEditId ? instancia(instEditId) : null;
+  if (instEd) {
+    if (!caminho) return;
+    let v;
+    if (e.target.type === "checkbox") v = e.target.checked;
+    else if (e.target.type === "number") v = inteiro(e.target.value, 0);
+    else v = e.target.value;
+    definirCaminho(instEd, caminho, v);
+    if (caminho === "thp") instEd.thp = Math.max(0, instEd.thp);
+    if (caminho === "name") instRenomear = true;
+    salvarCombate();
+    agendarSyncInst(instEd);
+    return;
+  }
   const bib = aba === "bib";
   const c = bib ? monstroAtual() : atual();
   if (!caminho || !c) return;
@@ -1128,6 +1150,8 @@ document.addEventListener("click", (e) => {
       if (m) aplicarVidaMonstro(m, acao === "cb-dano" ? "dano" : "cura");
       break;
     }
+    case "cb-editar": instEditId = a; renderCombate(); break;
+    case "cb-concluir": instEditId = null; renderCombate(); break;
     case "cb-thp": { const m = instancia(a); if (m) aplicarThpMonstro(m); break; }
     case "cb-atk": { const m = instancia(a); if (m) atacar(m, inteiro(b), m); break; }
     case "cb-dmg": { const m = instancia(a); if (m) soDano(m, inteiro(b), m); break; }
@@ -1425,6 +1449,7 @@ async function ligarCena() {
 let monstros = carregarMonstros();
 let monstroAbertoId = null;
 let combate = []; // monstros preparados (instâncias), guardados por sala
+let instEditId = null;    // instância em edição na aba Combate (só ela muda, não a biblioteca)
 let confirmaCombate = false;
 
 function novoMonstro() {
@@ -1466,13 +1491,16 @@ function atualizarNav() {
 // Adicionar/remover ataques e danos, tanto nas fichas quanto nos monstros.
 function editarAtaques(acao, a, b) {
   const bib = aba === "bib";
-  const alvo = bib ? monstroAtual() : atual();
+  const inst = aba === "cb" && instEditId ? instancia(instEditId) : null;
+  const alvo = bib ? monstroAtual() : inst || atual();
   if (!alvo) return;
   if (acao === "novo-ataque") alvo.attacks.push({ name: "", hit: 0, target: false, damage: [{ dice: "1d8", type: "" }] });
   if (acao === "del-ataque") alvo.attacks.splice(inteiro(a), 1);
   if (acao === "novo-dano") alvo.attacks[inteiro(a)].damage.push({ dice: "1d6", type: "" });
   if (acao === "del-dano") alvo.attacks[inteiro(a)].damage.splice(inteiro(b), 1);
-  if (bib) { salvarMonstros(); renderBiblioteca(); } else { salvar(); renderFicha(); }
+  if (bib) { salvarMonstros(); renderBiblioteca(); }
+  else if (inst) { salvarCombate(); renderCombate(); }
+  else { salvar(); renderFicha(); }
 }
 
 /* --- biblioteca --- */
@@ -1635,6 +1663,7 @@ function htmlInstancia(m) {
       <h3 class="nome">${esc(m.name)}</h3>
       <div class="dir">
         <button class="icone" data-act="fm-abrir:inst:${m.iid}" aria-label="Ver ficha completa de ${esc(m.name)}" title="Ver ficha completa">${ICONE_FICHA}</button>
+        <button class="icone" data-act="cb-editar:${m.iid}" aria-label="Editar ${esc(m.name)} em combate" title="Editar só esta criatura em combate">${ICONE_LAPIS}</button>
         <button class="btn-ini" data-act="cb-ini:${m.iid}">Iniciativa ${sinal(inteiro(m.iniMod))}</button>
         <div class="ca pequeno" role="img" aria-label="Classe de armadura ${m.ac}">
           <svg viewBox="0 0 100 112" aria-hidden="true"><path d="M8 14 L50 4 L92 14 L92 56 C92 86 70 102 50 108 C30 102 8 86 8 56 Z"/></svg>
@@ -1671,9 +1700,63 @@ function htmlInstancia(m) {
   </article>`;
 }
 
+function htmlInstanciaEdicao(m) {
+  return `
+    <div class="topo">
+      <button class="ghost" data-act="cb-concluir">‹ Combate</button>
+      <button class="primary" data-act="cb-concluir">Concluir edição</button>
+    </div>
+    <p class="mute peq">Você está editando só esta criatura em combate. A ficha da biblioteca não muda.</p>
+    <section>
+      <div class="row">
+        <label class="grow">Nome<input data-path="name" value="${esc(m.name)}"></label>
+        <label class="s">CA<input type="number" data-path="ac" value="${m.ac}"></label>
+      </div>
+      <div class="grid3">
+        <label>PV atuais<input type="number" data-path="hp" value="${m.hp}"></label>
+        <label>PV máximos<input type="number" data-path="hpMax" value="${m.hpMax}"></label>
+        <label>PV temporários<input type="number" min="0" data-path="thp" value="${inteiro(m.thp, 0)}"></label>
+        <label>Iniciativa (mod.)<input type="number" data-path="iniMod" value="${m.iniMod}"></label>
+      </div>
+    </section>
+    ${htmlResistencias("i" + m.iid, m)}
+    ${htmlAtaquesEdicao(m)}`;
+}
+
+// Alterações na instância: salva e, depois de um instante, atualiza a barra (e o nome) do token.
+let timerInst = null;
+let instRenomear = false;
+function agendarSyncInst(m) {
+  clearTimeout(timerInst);
+  timerInst = setTimeout(async () => {
+    sincronizarMonstro(m, false);
+    if (instRenomear && m.tokenId) {
+      instRenomear = false;
+      try {
+        await OBR.scene.items.updateItems([m.tokenId], (its) => {
+          const it = its[0];
+          if (!it) return;
+          it.name = m.name;
+          if (it.text) {
+            it.text.plainText = m.name;
+            if (Array.isArray(it.text.richText)) it.text.richText = [{ type: "paragraph", children: [{ text: m.name }] }];
+          }
+        });
+      } catch (e) { /* token sumiu */ }
+    }
+  }, 600);
+}
+
 function renderCombate() {
   if (aba !== "cb") return;
   if (!souGM) { view.innerHTML = `<div class="vazio">Esta aba é só para o mestre.</div>`; return; }
+  if (instEditId && !instancia(instEditId)) instEditId = null;
+  if (instEditId) {
+    const rol = view.scrollTop;
+    view.innerHTML = htmlInstanciaEdicao(instancia(instEditId));
+    view.scrollTop = rol;
+    return;
+  }
   const rolagem = view.scrollTop;
   view.innerHTML = `
     <h2 style="margin:0 0 10px">Monstros em combate</h2>
@@ -1826,6 +1909,7 @@ async function atacarAlvo(c, i, monstro, alvoItem) {
   const info = alvoItem.metadata[ALVO_KEY];
   let acertou = false;
   let dano = 0;
+  let bruto = 0;
 
   if (!info) {
     if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
@@ -1834,16 +1918,24 @@ async function atacarAlvo(c, i, monstro, alvoItem) {
     acertou = !rolagem.fumble && (rolagem.crit || rolagem.total >= inteiro(info.ac));
     if (acertou) {
       rolagem.damage = rolarDanos(a, rolagem.crit) || [];
-      dano = rolagem.damage.reduce((t, d) => t + Math.max(0, d.total), 0);
+      const res = listaTipos(info.resist);
+      const imu = listaTipos(info.imune);
+      for (const d of rolagem.damage) {
+        const k = tipoDanoChave(d.type);
+        if (k && imu.includes(k)) d.efeito = "imune";
+        else if (k && res.includes(k)) d.efeito = "resistência";
+      }
+      bruto = rolagem.damage.reduce((t, d) => t + Math.max(0, d.total), 0);
+      dano = danoEfetivo(rolagem.damage, res, imu);
     }
-    rolagem.alvo = { nome: nomeAlvo, resultado: acertou ? "acertou" : "errou", dano: acertou ? dano : undefined };
+    rolagem.alvo = { nome: nomeAlvo, resultado: acertou ? "acertou" : "errou", dano: acertou ? dano : undefined, bruto: acertou ? bruto : undefined };
   }
 
   await enviar(rolagem, monstro);
-  if (acertou && dano > 0) {
+  if (acertou && bruto > 0) {
     try {
       const partes = (rolagem.damage || []).map((d) => ({ type: d.type, total: Math.max(0, d.total) }));
-      await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, total: dano, partes }, { destination: "ALL" });
+      await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, total: bruto, partes }, { destination: "ALL" });
     } catch (e) {
       aviso("Não consegui descontar o dano da vida do alvo.");
     }
@@ -2220,9 +2312,9 @@ function alternarResistencia(tipo, marcado) {
   if (marcado) set.add(tipo); else set.delete(tipo);
   ent[cat] = listaTipos([...set]);
   const t = ref[0];
-  if (t === "p") { salvar(); if (abertoId === ent.id) renderFicha(); }
+  if (t === "p") { salvar(); if (abertoId === ent.id) renderFicha(); if (ent.tokenId) sincronizarToken(ent, false); }
   else if (t === "l") { salvarMonstros(); renderBiblioteca(); }
-  else { salvarCombate(); renderCombate(); }
+  else { salvarCombate(); renderCombate(); if (ent.tokenId) sincronizarMonstro(ent, false); }
 }
 
 function renderModalRes() {
@@ -2437,7 +2529,7 @@ function saneiaPersonagem(b) {
   return {
     ...novoPersonagem(), id: uid(), name: txt(b.name, 80) || "Sem nome",
     ac: inteiro(b.ac, 10), hp: inteiro(b.hp, 10), hpMax: inteiro(b.hpMax, 10),
-    prof: inteiro(b.prof, 2), iniMod: inteiro(b.iniMod, 0), abil, saves,
+    prof: inteiro(b.prof, 2), iniMod: inteiro(b.iniMod, 0), saveMod: inteiro(b.saveMod, 0), abil, saves,
     resist: listaTipos(b.resist), imune: listaTipos(b.imune), thp: 0,
     attacks: saneiaAtaques(b.attacks), tokenId: null
   };

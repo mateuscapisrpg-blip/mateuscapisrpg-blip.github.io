@@ -21,9 +21,9 @@ async function mostrarAnimacao(rolagem) {
   const largura = await OBR.viewport.getWidth();
   await OBR.popover.open({
     id: POPOVER,
-    url: "/rolagem-v7.html#" + encodeURIComponent(JSON.stringify(rolagem)),
+    url: "/rolagem-v8.html#" + encodeURIComponent(JSON.stringify(rolagem)),
     width: 380,
-    height: Math.min(700, 340 + (rolagem.damage ? rolagem.damage.length : 0) * 42),
+    height: Math.min(700, 340 + ((rolagem.damage ? rolagem.damage.length : 0) + (rolagem.alvo && typeof rolagem.alvo.bruto === "number" ? 1 : 0)) * 42),
     anchorReference: "POSITION",
     anchorPosition: { left: largura / 2, top: 70 },
     anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
