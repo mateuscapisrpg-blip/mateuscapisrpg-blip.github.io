@@ -336,6 +336,16 @@ const ATRIBUTOS = [
   ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
 ];
 const VERSAO = "v11";
+const PROPRIEDADES = [
+  ["armas-grandes", "Mestre de armas grandes", "Ao rolar os dados de dano, 1 e 2 viram 3."],
+  ["critico-aumentado", "Crítico aumentado", "O ataque é crítico com 19 ou 20 no acerto."],
+  ["adepto-elemental", "Adepto elemental", "O dano ignora resistências e, ao rolar o dano, 1 conta como 2."],
+  ["brigao", "Brigão de Taverna", "Ao rolar 1 num dado de dano, rerrola esse dado uma vez."]
+];
+const listaProps = (l) => PROPRIEDADES.map((p) => p[0]).filter((k) => Array.isArray(l) && l.includes(k));
+const temProp = (a, k) => listaProps(a && a.props).includes(k);
+const nomeProp = (k) => (PROPRIEDADES.find((p) => p[0] === k) || [k, k])[1];
+const propsTexto = (a) => listaProps(a.props).map(nomeProp).join(", ");
 const DADOS_LIVRES = [4, 6, 8, 10, 12, 20, 100];
 const MON_STORE = "fichas-dnd:monstros";   // biblioteca de monstros (navegador do mestre)
 const MON_KEY = "fichas-dnd/monstro";      // no token da instância: { iid }
@@ -376,7 +386,7 @@ function normalizar(c) {
     abil: { ...base.abil, ...(c.abil || {}) },
     saves: { ...(c.saves || {}) },
     saveMod: inteiro(c.saveMod, 0), thp: Math.max(0, inteiro(c.thp, 0)), resist: listaTipos(c.resist), imune: listaTipos(c.imune),
-    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [] }))
+    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [], props: listaProps(a.props) }))
   };
 }
 
@@ -429,7 +439,16 @@ function lerExpressao(texto) {
 }
 
 // No crítico, a quantidade de dados dobra (o bônus fixo não).
-function rolarExpressao(texto, critico) {
+// Um dado de dano com as regras das propriedades: rerrola 1 (Brigão), valor mínimo (Armas grandes = 3, Adepto = 2).
+function dadoComRegras(faces, opc) {
+  let v = dado(faces);
+  const passos = [v];
+  if (opc.reroll1 && v === 1) { v = dado(faces); passos.push(v); }
+  if (opc.min && v < opc.min) { v = opc.min; passos.push(v); }
+  return { v, txt: passos.join("→") };
+}
+
+function rolarExpressao(texto, critico, opc = {}) {
   const termos = lerExpressao(texto);
   if (!termos) return null;
   let total = 0;
@@ -437,9 +456,9 @@ function rolarExpressao(texto, critico) {
   for (const t of termos) {
     if (t.faces) {
       const qtd = critico ? t.qtd * 2 : t.qtd;
-      const sorteios = Array.from({ length: qtd }, () => dado(t.faces));
-      total += t.sgn * sorteios.reduce((a, b) => a + b, 0);
-      partes.push(`${t.sgn < 0 ? "-" : "+"}${qtd}d${t.faces}[${sorteios.join(",")}]`);
+      const sorteios = Array.from({ length: qtd }, () => dadoComRegras(t.faces, opc));
+      total += t.sgn * sorteios.reduce((acc, x) => acc + x.v, 0);
+      partes.push(`${t.sgn < 0 ? "-" : "+"}${qtd}d${t.faces}[${sorteios.map((x) => x.txt).join(",")}]`);
     } else {
       total += t.sgn * t.fixo;
       partes.push(`${t.sgn < 0 ? "-" : "+"}${t.fixo}`);
@@ -463,7 +482,7 @@ function rolagemPublica(r) {
     id: r.id, t: r.t, player: r.player, kind: r.kind, label: r.label, char: r.char,
     mode: "normal", faces: r.faces || 20, oculto: true,
     d20: r.d20 ? [r.total] : null, used: 0, mod: 0, total: r.total,
-    crit: false, fumble: false,
+    crit: !!r.crit, fumble: false,
     damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total, efeito: d.efeito })),
     alvo: r.alvo ? { nome: r.alvo.nome, resultado: r.alvo.resultado } : undefined
   };
@@ -489,7 +508,9 @@ async function enviar(rolagem, monstro) {
   }
 }
 
-function rolagemD20(c, tipo, rotulo, bonus) {
+const limiteCritico = (a) => (temProp(a, "critico-aumentado") ? 19 : 20);
+
+function rolagemD20(c, tipo, rotulo, bonus, minCrit = 20) {
   const m = modo;
   const r = rolarDado(20, m);
   if (!modoTravado) modo = "normal";
@@ -497,7 +518,7 @@ function rolagemD20(c, tipo, rotulo, bonus) {
   return {
     kind: tipo, label: rotulo, char: c.name, mode: m, faces: 20,
     d20: r.dados, used: r.usado, mod: bonus, total: r.valor + bonus,
-    crit: r.valor === 20, fumble: r.valor === 1, damage: []
+    crit: r.valor >= minCrit, fumble: r.valor === 1, damage: []
   };
 }
 
@@ -525,10 +546,17 @@ function rolarLivre(c, faces) {
 
 function rolarDanos(a, critico) {
   const lista = [];
+  const opc = {
+    min: Math.max(temProp(a, "armas-grandes") ? 3 : 0, temProp(a, "adepto-elemental") ? 2 : 0),
+    reroll1: temProp(a, "brigao")
+  };
+  const ignoraRes = temProp(a, "adepto-elemental");
   for (const d of a.damage) {
-    const r = rolarExpressao(d.dice, critico);
+    const r = rolarExpressao(d.dice, critico, opc);
     if (!r) { aviso(`Dano inválido: "${d.dice}". Use algo como 1d8+3.`); return null; }
-    lista.push({ type: d.type, expr: d.dice, total: r.total, detail: r.detalhe });
+    const linha = { type: d.type, expr: d.dice, total: r.total, detail: r.detalhe };
+    if (ignoraRes) linha.ignoraRes = true;
+    lista.push(linha);
   }
   return lista;
 }
@@ -541,7 +569,7 @@ function atacar(c, i, monstro) {
   }
   if (a.area) { soDano(c, i, monstro); return; } // efeito em área: só as rolagens de dano
   if (a.target) { escolherAlvo(c, i, monstro); return; }
-  const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit));
+  const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit), limiteCritico(a));
   // Falha crítica sempre erra, então não rola o dano.
   if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
   enviar(rolagem, monstro);
@@ -549,6 +577,13 @@ function atacar(c, i, monstro) {
 
 function soDano(c, i, monstro) {
   const a = c.attacks[i];
+  // Alvo guiado ligado: mesmo no "só dano" é preciso clicar no token que recebe o dano.
+  if (a.target && !a.area) {
+    if (a.damage.some((d) => !lerExpressao(d.dice))) { aviso("Há um dano com expressão inválida. Use algo como 1d8+3."); return; }
+    if (!a.damage.length) { aviso("Esse ataque ainda não tem dano cadastrado."); return; }
+    escolherAlvo(c, i, monstro, true);
+    return;
+  }
   const danos = rolarDanos(a, false);
   if (!danos) return;
   if (!danos.length) { aviso("Esse ataque ainda não tem dano cadastrado."); return; }
@@ -722,6 +757,7 @@ function htmlResumo(c) {
           <span class="mute peq">${a.damage.length
             ? a.damage.map((d) => esc(`${d.dice} ${d.type}`.trim())).join(" + ")
             : "sem dano cadastrado"}</span>
+          ${listaProps(a.props).length ? `<span class="mute peq">Propriedades: ${esc(propsTexto(a))}</span>` : ""}
         </div>
         <div class="dir2">
           ${a.area ? "" : alvoToggle(`data-alvo="${i}"`, a.target)}
@@ -791,10 +827,10 @@ function htmlEdicao(c) {
       <p class="mute peq">Somado a todas as salvaguardas (por exemplo, bônus de um item ou magia).</p>
     </section>
 
-    ${htmlAtaquesEdicao(c)}`;
+    ${htmlAtaquesEdicao(c, "p" + c.id)}`;
 }
 
-function htmlAtaquesEdicao(c) {
+function htmlAtaquesEdicao(c, ref) {
   return `
     <section>
       <div class="top"><h2 style="margin:0">Ataques</h2><button data-act="novo-ataque">Novo ataque</button></div>
@@ -815,6 +851,13 @@ function htmlAtaquesEdicao(c) {
         </div>`).join("")}
         <div class="row center">
           <button data-act="novo-dano:${i}">Novo tipo de dano</button>
+        </div>
+        <div class="resrow" style="margin-top:8px">
+          <span class="restit">Propriedades</span>
+          <div class="chips">
+            ${listaProps(a.props).map((k) => `<button class="chip" data-act="prop-abrir:${ref}:${i}" title="Editar propriedades">${esc(nomeProp(k))}</button>`).join("")}
+            <button class="chip add" data-act="prop-abrir:${ref}:${i}">+ Adicionar propriedade</button>
+          </div>
         </div>
       </div>`).join("")}
     </section>`;
@@ -934,11 +977,12 @@ function alvoHTML(r) {
   if (!r.alvo) return "";
   const t = r.alvo;
   const nome = `<b>${esc(t.nome)}</b>`;
-  if (t.resultado === "acertou") {
+  if (t.resultado === "acertou" || t.resultado === "dano") {
     let extra = "";
     if (t.dano > 0) extra = `, ${t.dano} de dano descontado da vida${t.bruto > t.dano ? ` (${t.bruto} antes de resistências e imunidades)` : ""}`;
     else if (t.bruto > 0) extra = `, mas todo o dano foi anulado por resistência ou imunidade`;
-    return `<div class="calc">Alvo ${nome}: <em class="g">acertou</em>${extra}</div>`;
+    if (t.resultado === "dano") return `<div class="calc">Alvo ${nome}${extra.replace(/^, /, ": ")}</div>`;
+    return `<div class="calc">Alvo ${nome}: <em class="g">acertou</em>${r.crit ? ` com <em class="g">crítico</em>` : ""}${extra}</div>`;
   }
   if (t.resultado === "errou") return `<div class="calc">Alvo ${nome}: <em class="r">errou</em></div>`;
   return `<div class="calc">Alvo ${nome} sem ficha: o dano não foi computado automaticamente.</div>`;
@@ -947,10 +991,10 @@ function alvoHTML(r) {
 function contaHTML(r) {
   let s = "";
   if (r.oculto) {
-    if (r.d20) s += `<div class="calc">Resultado: <strong>${r.total}</strong></div>`;
+    if (r.d20) s += `<div class="calc">Resultado: <strong>${r.total}</strong>${r.kind === "attack" && r.crit ? ` <em class="g">crítico</em>` : ""}</div>`;
     s += alvoHTML(r);
     for (const d of r.damage || []) {
-      s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""}</div>`;
+      s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${r.kind === "attack" && r.crit ? ` <em class="g">crítico</em>` : ""}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""}</div>`;
     }
     return s;
   }
@@ -966,7 +1010,7 @@ function contaHTML(r) {
   }
   s += alvoHTML(r);
   for (const d of r.damage || []) {
-    s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""} <span class="mute">(${esc(d.detail || d.expr)})</span></div>`;
+    s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${r.kind === "attack" && r.crit ? ` <em class="g">crítico</em>` : ""}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""} <span class="mute">(${esc(d.detail || d.expr)})</span></div>`;
   }
   if (r.kind === "pool") s += `<div class="calc">Total: <strong>${r.total}</strong></div>`;
   return s;
@@ -1075,6 +1119,7 @@ document.addEventListener("click", (e) => {
     case "cura": if (c) aplicarVida(c, "cura"); break;
     case "thp": if (c) aplicarThp(c); break;
     case "res-abrir": abrirResistencias(a, b); break;
+    case "prop-abrir": abrirPropriedades(a, b); break;
     case "res-fechar": fecharModal(); break;
     case "vincular": if (c) vincular(c); break;
     case "desvincular": if (c) desvincular(c); break;
@@ -1459,7 +1504,7 @@ function normalizarMonstro(m) {
   return {
     ...novoMonstro(), ...m,
     resist: listaTipos(m.resist), imune: listaTipos(m.imune),
-    attacks: (m.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [] }))
+    attacks: (m.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [], props: listaProps(a.props) }))
   };
 }
 function carregarMonstros() {
@@ -1556,7 +1601,7 @@ function htmlMonstroEdicao(m) {
         <button data-act="m-token-sel">Usar token selecionado</button>
       </div>
     </section>
-    ${htmlAtaquesEdicao(m)}
+    ${htmlAtaquesEdicao(m, "l" + m.id)}
     <section><button class="danger" data-act="m-excluir">Excluir monstro</button></section>`;
 }
 
@@ -1687,6 +1732,7 @@ function htmlInstancia(m) {
         <span class="mute peq">${a.area ? "efeito em área, sem rolagem de acerto" : `${sinal(inteiro(a.hit))} para acertar`}</span>
         <span class="mute peq">${a.damage.length
           ? a.damage.map((d) => esc(`${d.dice} ${d.type}`.trim())).join(" + ") : "sem dano cadastrado"}</span>
+        ${listaProps(a.props).length ? `<span class="mute peq">Propriedades: ${esc(propsTexto(a))}</span>` : ""}
       </div>
       <div class="dir2">
         ${a.area ? "" : alvoToggle(`data-alvo="${m.iid}:${i}"`, a.target)}
@@ -1720,7 +1766,7 @@ function htmlInstanciaEdicao(m) {
       </div>
     </section>
     ${htmlResistencias("i" + m.iid, m)}
-    ${htmlAtaquesEdicao(m)}`;
+    ${htmlAtaquesEdicao(m, "i" + m.iid)}`;
 }
 
 // Alterações na instância: salva e, depois de um instante, atualiza a barra (e o nome) do token.
@@ -1869,16 +1915,16 @@ function cancelarAlvo() {
   $("#alvoBar").hidden = true;
 }
 
-async function escolherAlvo(c, i, monstro) {
+async function escolherAlvo(c, i, monstro, soDano) {
   try {
     if (!(await OBR.scene.isReady())) { aviso("Abra uma cena para escolher o alvo."); return; }
   } catch (e) {
     aviso("Abra a extensão dentro de uma sala do Owlbear.");
     return;
   }
-  const pedido = { c, i, monstro, pronto: false };
+  const pedido = { c, i, monstro, soDano: !!soDano, pronto: false };
   esperandoAlvo = pedido;
-  $("#alvoTxt").textContent = `Clique no token alvo do ataque "${c.attacks[i].name || "sem nome"}".`;
+  $("#alvoTxt").textContent = `Clique no token alvo ${soDano ? "do dano" : "do ataque"} "${c.attacks[i].name || "sem nome"}".`;
   $("#alvoBar").hidden = false;
   // Limpa a seleção para que qualquer clique num token seja notado como a escolha do alvo.
   try { await OBR.player.deselect(); } catch (e) { /* segue assim mesmo */ }
@@ -1894,17 +1940,20 @@ async function alvoEscolhido(selecao) {
   try {
     const [item] = await OBR.scene.items.getItems([selecao[0]]);
     if (!item) { aviso("Não encontrei o token escolhido."); return; }
-    atacarAlvo(pedido.c, pedido.i, pedido.monstro, item);
+    atacarAlvo(pedido.c, pedido.i, pedido.monstro, item, pedido.soDano);
   } catch (e) {
     aviso("Não consegui usar esse alvo: " + (e.message || e));
   }
 }
 
 // Alvo com ficha: compara o acerto com a CA e, se acertou, rola o dano e desconta a vida.
+// Com "soDano", não há rolagem de acerto: o dano vai direto para o alvo escolhido.
 // Alvo sem ficha: rola tudo como um ataque normal e avisa que o dano não foi computado.
-async function atacarAlvo(c, i, monstro, alvoItem) {
+async function atacarAlvo(c, i, monstro, alvoItem, soDano) {
   const a = c.attacks[i];
-  const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit));
+  const rolagem = soDano
+    ? { kind: "damage", label: `Dano: ${a.name || "sem nome"}`, char: c.name, mode: "normal", d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false, damage: rolarDanos(a, false) || [] }
+    : rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit), limiteCritico(a));
   const nomeAlvo = textoDoToken(alvoItem) || alvoItem.name || "Token";
   const info = alvoItem.metadata[ALVO_KEY];
   let acertou = false;
@@ -1912,29 +1961,39 @@ async function atacarAlvo(c, i, monstro, alvoItem) {
   let bruto = 0;
 
   if (!info) {
-    if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+    if (!soDano && !rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
     rolagem.alvo = { nome: nomeAlvo, resultado: "sem_ficha" };
   } else {
-    acertou = !rolagem.fumble && (rolagem.crit || rolagem.total >= inteiro(info.ac));
+    if (soDano) {
+      acertou = true;
+    } else {
+      // Só o 20 natural acerta sempre (um 19 do Crítico aumentado ainda precisa passar da CA).
+      const natural20 = rolagem.d20[rolagem.used] === 20;
+      acertou = !rolagem.fumble && (natural20 || rolagem.total >= inteiro(info.ac));
+      if (!acertou) rolagem.crit = false;
+      if (acertou) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+    }
     if (acertou) {
-      rolagem.damage = rolarDanos(a, rolagem.crit) || [];
       const res = listaTipos(info.resist);
       const imu = listaTipos(info.imune);
       for (const d of rolagem.damage) {
         const k = tipoDanoChave(d.type);
         if (k && imu.includes(k)) d.efeito = "imune";
-        else if (k && res.includes(k)) d.efeito = "resistência";
+        else if (k && res.includes(k)) d.efeito = d.ignoraRes ? "resistência ignorada" : "resistência";
       }
       bruto = rolagem.damage.reduce((t, d) => t + Math.max(0, d.total), 0);
       dano = danoEfetivo(rolagem.damage, res, imu);
     }
-    rolagem.alvo = { nome: nomeAlvo, resultado: acertou ? "acertou" : "errou", dano: acertou ? dano : undefined, bruto: acertou ? bruto : undefined };
+    rolagem.alvo = {
+      nome: nomeAlvo, resultado: soDano ? "dano" : acertou ? "acertou" : "errou",
+      dano: acertou ? dano : undefined, bruto: acertou ? bruto : undefined
+    };
   }
 
   await enviar(rolagem, monstro);
   if (acertou && bruto > 0) {
     try {
-      const partes = (rolagem.damage || []).map((d) => ({ type: d.type, total: Math.max(0, d.total) }));
+      const partes = (rolagem.damage || []).map((d) => ({ type: d.type, total: Math.max(0, d.total), ignoraRes: !!d.ignoraRes }));
       await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, total: bruto, partes }, { destination: "ALL" });
     } catch (e) {
       aviso("Não consegui descontar o dano da vida do alvo.");
@@ -2269,6 +2328,7 @@ function adicionarDoBestiario(id) {
 
 /* ---------- exportar e importar (personagens e monstros pessoais) ---------- */
 let modalEstado = null; // { acao, lista, sel, etapa, texto, mensagem, erro }
+let modalProp = null;   // propriedades de um ataque: { ref, i }
 let modalRes = null;    // seleção de resistências/imunidades: { ref, cat } (ref = "p"|"l"|"i" + id)
 
 const rotuloTipo = (k) => (TIPOS_DANO.find(([c]) => c === k) || [k, k])[1];
@@ -2295,9 +2355,50 @@ function alvoRes(ref) {
   return null;
 }
 
+function abrirPropriedades(ref, i) {
+  const ent = alvoRes(ref);
+  if (!ent || !ent.attacks[inteiro(i)]) return;
+  modalEstado = null;
+  modalRes = null;
+  modalProp = { ref, i: inteiro(i) };
+  renderModal();
+}
+
+function alternarPropriedade(chave, marcado) {
+  if (!modalProp) return;
+  const ent = alvoRes(modalProp.ref);
+  const atk = ent && ent.attacks[modalProp.i];
+  if (!atk) return;
+  const set = new Set(listaProps(atk.props));
+  if (marcado) set.add(chave); else set.delete(chave);
+  atk.props = listaProps([...set]);
+  const t = modalProp.ref[0];
+  if (t === "p") { salvar(); if (abertoId === ent.id) renderFicha(); }
+  else if (t === "l") { salvarMonstros(); renderBiblioteca(); }
+  else { salvarCombate(); renderCombate(); }
+}
+
+function renderModalProp() {
+  const el = $("#modal");
+  const ent = modalProp && alvoRes(modalProp.ref);
+  const atk = ent && ent.attacks[modalProp.i];
+  if (!atk) { modalProp = null; el.hidden = true; el.innerHTML = ""; return; }
+  const atuais = new Set(listaProps(atk.props));
+  el.hidden = false;
+  el.innerHTML = `<div class="mdl-painel" role="dialog" aria-modal="true">
+    <h2 style="margin:0">Propriedades de ${esc(atk.name || "ataque sem nome")}</h2>
+    <p class="mute peq" style="margin:0">Valem para as rolagens de dano e de acerto deste ataque.</p>
+    <div class="mdl-lista" style="max-height:none">${PROPRIEDADES.map(([k, nome, desc]) => `
+      <label class="chk" style="align-items:flex-start"><input type="checkbox" data-prop="${k}" ${atuais.has(k) ? "checked" : ""}>
+        <span><b>${nome}</b><br><small class="mute">${desc}</small></span></label>`).join("")}</div>
+    <button class="primary" data-act="res-fechar">Concluir</button>
+  </div>`;
+}
+
 function abrirResistencias(ref, cat) {
   if (cat !== "resist" && cat !== "imune") return;
   if (!alvoRes(ref)) return;
+  modalProp = null;
   modalEstado = null;
   modalRes = { ref, cat };
   renderModal();
@@ -2352,6 +2453,7 @@ function abrirModal(acao, lista) {
 }
 
 function fecharModal() {
+  modalProp = null;
   modalRes = null;
   modalEstado = null;
   renderModal();
@@ -2360,6 +2462,7 @@ function fecharModal() {
 function renderModal(foco) {
   const el = $("#modal");
   if (!el) return;
+  if (modalProp) { renderModalProp(); return; }
   if (modalRes) { renderModalRes(); return; }
   if (!modalEstado) { el.hidden = true; el.innerHTML = ""; return; }
   const e = modalEstado;
@@ -2419,6 +2522,11 @@ function renderModal(foco) {
 const modalEl = $("#modal");
 if (modalEl) {
   modalEl.addEventListener("change", (ev) => {
+    if (modalProp) {
+      const k = ev.target.dataset && ev.target.dataset.prop;
+      if (k) alternarPropriedade(k, ev.target.checked);
+      return;
+    }
     if (modalRes) {
       const tipo = ev.target.dataset && ev.target.dataset.resTipo;
       if (tipo) alternarResistencia(tipo, ev.target.checked);
@@ -2439,7 +2547,7 @@ if (modalEl) {
     }
   });
 }
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && (modalEstado || modalRes)) fecharModal(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && (modalEstado || modalRes || modalProp)) fecharModal(); });
 
 // ---- exportar
 function paraExportar(lista, item) {
@@ -2513,7 +2621,7 @@ const txt = (v, max = 120) => String(v ?? "").slice(0, max);
 
 function saneiaAtaques(lista) {
   return (Array.isArray(lista) ? lista : []).slice(0, 60).filter((a) => a && typeof a === "object").map((a) => ({
-    name: txt(a.name), hit: inteiro(a.hit), target: !!a.target, area: !!a.area,
+    name: txt(a.name), hit: inteiro(a.hit), target: !!a.target, area: !!a.area, props: listaProps(a.props),
     damage: (Array.isArray(a.damage) ? a.damage : []).slice(0, 10).filter((d) => d && typeof d === "object")
       .map((d) => ({ dice: txt(d.dice, 40), type: txt(d.type, 40) }))
   }));

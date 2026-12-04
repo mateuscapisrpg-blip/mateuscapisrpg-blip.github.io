@@ -38,12 +38,15 @@ export function danoEfetivo(partes, resist, imune) {
   for (const p of partes) {
     const n = Math.max(0, Math.floor(Number(p && p.total) || 0));
     const k = tipoDanoChave(p && p.type) || "";
-    porTipo.set(k, (porTipo.get(k) || 0) + n);
+    // ignoraRes (Adepto elemental): a resistência não vale, mas a imunidade continua valendo.
+    const chave = k + "|" + (p && p.ignoraRes ? "1" : "0");
+    porTipo.set(chave, (porTipo.get(chave) || 0) + n);
   }
   let total = 0;
-  for (const [k, n] of porTipo) {
+  for (const [chave, n] of porTipo) {
+    const [k, ign] = chave.split("|");
     if (k && imu.has(k)) continue;
-    total += k && res.has(k) ? Math.floor(n / 2) : n;
+    total += k && res.has(k) && ign !== "1" ? Math.floor(n / 2) : n;
   }
   return total;
 }

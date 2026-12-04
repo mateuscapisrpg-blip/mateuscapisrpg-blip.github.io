@@ -216,6 +216,7 @@ async function animar() {
       const s2 = $("selo2");
       if (r.alvo.resultado === "acertou") { s2.textContent = `Acertou ${r.alvo.nome}`; s2.className = "selo ok"; }
       else if (r.alvo.resultado === "errou") { s2.textContent = `Errou ${r.alvo.nome}`; s2.className = "selo r"; }
+      else if (r.alvo.resultado === "dano") { s2.textContent = `Dano em ${r.alvo.nome}`; s2.className = "selo ok"; }
       else { s2.textContent = `${r.alvo.nome}: sem ficha, dano não computado`; s2.className = "selo"; }
     }
 
@@ -230,7 +231,10 @@ async function animar() {
       const linha = document.createElement("div");
       linha.className = "linha";
       linha.innerHTML = `<b>?</b><span></span><small></small>`;
-      linha.querySelector("span").textContent = (d.type || "dano") + (d.efeito ? ` (${d.efeito})` : "");
+      const marcas = [];
+      if (r.kind === "attack" && r.crit) marcas.push("crítico");
+      if (d.efeito) marcas.push(d.efeito);
+      linha.querySelector("span").textContent = (d.type || "dano") + (marcas.length ? ` (${marcas.join(", ")})` : "");
       linha.querySelector("small").textContent = d.detail || d.expr || "";
       zona.appendChild(linha);
       const valor = Math.max(0, d.total);
