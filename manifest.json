@@ -6,7 +6,7 @@
   "action": {
     "title": "Fichas D&D",
     "icon": "/icon.svg",
-    "popover": "/app-v24.html",
+    "popover": "/app-v25.html",
     "width": 500,
     "height": 640
   },
