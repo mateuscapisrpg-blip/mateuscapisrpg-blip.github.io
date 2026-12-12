@@ -1,0 +1,3875 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fichas D&amp;D</title>
+<style>
+  :root {
+    --bg: #15151c;
+    --panel: #1e1e28;
+    --raise: #282836;
+    --line: #393950;
+    --text: #ecebf4;
+    --mute: #9b99b3;
+    --gold: #d8a63f;
+    --ok: #58b368;
+    --warn: #e0b13a;
+    --bad: #d4524a;
+    --blue: #5a86d6;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  #app { display: flex; height: 100%; }
+  #principal { display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; }
+  nav { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); }
+  nav button {
+    background: none; border: 0; color: var(--mute); padding: 8px 12px;
+    font: inherit; font-weight: 600; cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0;
+  }
+  nav button.on { color: var(--text); border-bottom-color: var(--gold); }
+  #view { flex: 1; overflow: auto; padding: 12px; }
+
+  h2 { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
+  section { margin-bottom: 18px; }
+  p { margin: 0 0 8px; }
+  .mute { color: var(--mute); }
+  .inst h3 { margin: 18px 0 6px; font-size: 14px; color: var(--gold); }
+  .inst ul { margin: 0 0 8px; padding-left: 18px; }
+  .inst li { margin: 4px 0; line-height: 1.45; }
+  .peq { font-size: 12px; }
+
+  input {
+    width: 100%; background: var(--raise); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit;
+  }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
+  label { display: block; font-size: 12px; color: var(--mute); }
+  label input { margin-top: 3px; color: var(--text); font-size: 14px; }
+
+  button {
+    background: var(--raise); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: var(--gold); }
+  button.primary { background: var(--gold); border-color: var(--gold); color: #1b1503; font-weight: 650; }
+  button.ghost { background: none; border-color: transparent; color: var(--mute); padding-left: 0; }
+  button.danger { color: #ff8c84; }
+  button.x { padding: 4px 8px; color: var(--mute); }
+
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .row.center { align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+  .s { width: 70px; flex: none; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+
+  .topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; width: fit-content; }
+  .seg button { border: 0; border-radius: 0; background: none; color: var(--mute); padding: 5px 9px; font-size: 12px; }
+  .seg button.on { background: var(--gold); color: #1b1503; font-weight: 650; }
+
+  .hpbar { position: relative; height: 22px; background: #101016; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .hpbar i { position: absolute; inset: 0 auto 0 0; background: var(--ok); transition: width .2s; }
+  .hpbar em.thp { position: absolute; left: 0; top: 0; height: 100%; width: 0; background: #3b82f6; transition: width .2s; }
+  .hpbar span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 650; text-shadow: 0 1px 2px #000; }
+
+  .cards { display: grid; gap: 8px; }
+  .ficha { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 10px; padding: 6px 6px 6px 12px; }
+  .ficha-main { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: none; border: 0; text-align: left; padding: 8px 0; }
+  .ficha-main:hover { border: 0; }
+  .ficha b { font-size: 15px; overflow-wrap: anywhere; }
+  .ficha .stats { color: var(--mute); font-size: 13px; white-space: nowrap; }
+  .ficha-bt { display: flex; gap: 6px; flex: none; }
+  .vazio { text-align: center; padding: 30px 10px; color: var(--mute); }
+
+  /* modo de edição */
+  .tabela { display: grid; gap: 4px; }
+  .abil, .abil-h {
+    display: grid; grid-template-columns: 96px 54px 34px 1fr 26px 1fr; gap: 6px; align-items: center;
+  }
+  .abil-h { font-size: 11px; color: var(--mute); }
+  .abil-h span:nth-child(n+2) { text-align: center; }
+  .abil input.score { text-align: center; padding: 5px 2px; }
+  .abil .mod { text-align: center; font-weight: 650; }
+  .abil .roll { padding: 5px 4px; font-size: 13px; }
+  .abil input[type=checkbox] { justify-self: center; }
+
+  .atk { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; display: grid; gap: 8px; }
+  .atk .hit { width: 74px; flex: none; }
+  .dmg { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
+
+  /* modo de rolagem (resumo) */
+  .cabeca { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .nome { font-size: 21px; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+  .ca { position: relative; width: 46px; height: 52px; flex: none; }
+  .ca svg { width: 100%; height: 100%; display: block; }
+  .ca path { fill: #2f5fa8; stroke: #cdd9f0; stroke-width: 4; stroke-linejoin: round; }
+  .ca span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 750; font-size: 18px; padding-bottom: 5px; }
+  .vida { margin-bottom: 14px; display: grid; gap: 8px; }
+  .vabil { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 5px; }
+  .vabil .n { font-weight: 600; }
+  .vabil .n small { color: var(--mute); margin-left: 6px; font-weight: 400; }
+  .vabil .roll { padding: 7px 4px; }
+  .pericias { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pericias .roll { width: auto; padding: 7px 10px; }
+  .roll.exp { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+  .per-linha { display: grid; grid-template-columns: 1fr 64px 64px; gap: 6px; align-items: center; padding: 3px 0; }
+  .per-linha .n { font-weight: 600; }
+  .per-linha .n small { color: var(--mute); margin-left: 6px; font-weight: 400; }
+  .per-linha .tog { padding: 7px 4px; }
+  .per-linha .tog.on { background: var(--gold); border-color: var(--gold); color: #241c05; font-weight: 650; }
+  .roll.prof { border-color: var(--gold); }
+  .vatk {
+    display: flex; align-items: center; gap: 10px; justify-content: space-between;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px;
+  }
+  .vatk .info { display: grid; min-width: 0; }
+  .vatk .info b { overflow-wrap: anywhere; }
+  .vatk .bt { display: flex; gap: 6px; flex: none; }
+  .dados { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .dados button { padding: 11px 0; font-weight: 650; }
+
+  /* iniciativa */
+  .dir { display: flex; align-items: center; gap: 10px; flex: none; }
+  .btn-ini { padding: 8px 10px; font-weight: 650; white-space: nowrap; }
+  .rodada { color: var(--gold); font-weight: 650; margin-top: 2px; }
+  .ini {
+    display: grid; grid-template-columns: 44px 1fr 66px auto; gap: 10px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-bottom: 6px;
+  }
+  .ini.ativa { border-color: var(--gold); background: var(--raise); }
+  .ini.oculto { opacity: .8; border-style: dashed; }
+  .ini .tok { width: 44px; height: 44px; padding: 0; border-radius: 50%; overflow: hidden; position: relative; background: #101016; }
+  .ini .tok img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ini .tok:not(:disabled):hover::after {
+    content: "✕"; position: absolute; inset: 0; display: grid; place-items: center;
+    background: rgba(0, 0, 0, .6); color: #fff; font-size: 18px;
+  }
+  .ini .tok:disabled { cursor: default; }
+  .ini .nm { display: grid; min-width: 0; }
+  .ini .nm b { overflow-wrap: anywhere; }
+  .ini .tag { font-size: 11px; color: var(--mute); }
+  .ini .val { text-align: center; font-weight: 700; font-size: 16px; }
+
+  /* abas do mestre */
+  nav { overflow-x: auto; }
+  nav button { padding: 8px 9px; font-size: 13px; white-space: nowrap; }
+  nav button[hidden] { display: none; }
+  .mcard.ant { box-shadow: 0 -3px 0 var(--gold); }
+  .mcard.dep { box-shadow: 0 3px 0 var(--gold); }
+  .alca { cursor: grab; user-select: none; align-self: center; padding: 0 6px; color: var(--mute); font-size: 18px; }
+  .atk-ant { box-shadow: 0 -3px 0 var(--gold); }
+  .atk-dep { box-shadow: 0 3px 0 var(--gold); }
+  .solta-fora { display: none; border: 1px dashed var(--line); border-radius: 8px; padding: 10px; text-align: center; margin-bottom: 8px; }
+  .tirando .solta-fora { display: block; position: sticky; top: 0; z-index: 5; background: var(--panel); }
+  [data-solta].alvo { outline: 2px solid var(--gold); }
+  .modo-linha { display: flex; align-items: center; gap: 10px; }
+  .modo-linha .seg { flex: none; }
+  .modo-linha small { font-size: 11px; line-height: 1.3; }
+  label.sw { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; color: var(--text); margin: 6px 0; cursor: pointer; }
+  label.sw input { appearance: none; width: 40px; height: 22px; flex: none; margin: 0; padding: 0; border-radius: 11px; position: relative; background: var(--line); cursor: pointer; }
+  label.sw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  label.sw input:checked { background: var(--gold); }
+  label.sw input:checked::after { left: 21px; }
+  #modLivre { padding: 4px 2px; text-align: center; margin-top: 2px; }
+  .leve *, .leve *::before, .leve *::after { transition: none !important; animation: none !important; text-shadow: none !important; box-shadow: none !important; }
+  #versao { margin-left: auto; align-self: center; padding: 0 4px; white-space: nowrap; }
+  .miniatura { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #101016; flex: none; display: grid; place-items: center; color: var(--mute); }
+  .mcard { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .mcard .info { display: grid; flex: 1; min-width: 0; }
+  .mcard .info b { overflow-wrap: anywhere; }
+  .mcard .bt { display: flex; gap: 6px; flex: none; }
+  .inst { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .inst .nome { font-size: 17px; }
+  .inst .cabeca { margin-bottom: 10px; }
+  .ca.pequeno { width: 38px; height: 43px; }
+  .ca.pequeno span { font-size: 15px; padding-bottom: 4px; }
+  .checks { display: grid; gap: 6px; margin-bottom: 10px; }
+  label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text); }
+  label.chk input { width: 18px; margin: 0; }
+
+  /* ataque direcionado */
+  #alvoBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: #3a3014; border-bottom: 1px solid var(--gold); color: #ffe7a6; font-weight: 600; }
+  #alvoBar[hidden] { display: none; }
+  label.alvo { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); cursor: pointer; flex: none; color: var(--mute); }
+  label.alvo input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  label.alvo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  label.alvo input:checked + svg { stroke: var(--gold); }
+  label.alvo:has(input:checked) { border-color: var(--gold); background: #3a3014; }
+  label.alvo:focus-within { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .dir2 { display: grid; gap: 6px; justify-items: end; flex: none; }
+  .alvo-calc { margin-top: 2px; }
+
+  /* faixa de iniciativa, dados e ícones */
+  #faixaIni { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #faixaIni[hidden] { display: none; }
+  #faixaIni .rodada-mini { color: var(--gold); font-weight: 700; font-size: 12px; white-space: nowrap; }
+  #faixaIni .itens { display: flex; gap: 8px; overflow-x: auto; flex: 1; padding: 6px 4px; scroll-behavior: smooth; }
+  .fi { width: 34px; height: 34px; border-radius: 50%; flex: none; overflow: hidden; background: #101016; border: 2px solid transparent; display: grid; place-items: center; color: var(--mute); font-size: 12px; }
+  .fi img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fi.vez { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(216, 166, 63, .4); transform: scale(1.15); }
+  .icone { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; flex: none; }
+  .icone svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .icone.perigo { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .seg button.trava { background: #2e8b45; color: #fff; font-weight: 650; }
+
+  #dados { display: flex; flex-direction: column; gap: 6px; width: 72px; flex: none; padding: 8px 6px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+  #dados.fechado { width: 32px; padding: 8px 2px; }
+  #dados.fechado #dadosCorpo { display: none; }
+  #dadosToggle { padding: 4px 0; font-size: 16px; line-height: 1; }
+  #dadosCorpo, #dadosLista { display: flex; flex-direction: column; gap: 6px; }
+  .priv { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--text); }
+  .priv input { width: 18px; height: 18px; margin: 0; }
+  .dado { position: relative; padding: 9px 0; font-weight: 650; }
+  .dado .n { position: absolute; top: -6px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--gold); color: #1b1503; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+  .dado .n[hidden] { display: none; }
+
+  /* bestiário */
+  .bestiario { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .bestiario-cab { width: 100%; display: flex; justify-content: space-between; align-items: center; font-weight: 650; padding: 10px 12px; }
+  .bestiario-corpo { margin-top: 10px; display: grid; gap: 8px; }
+  .bs-item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .bs-linha { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; }
+  .bs-main { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: none; border: 0; text-align: left; padding: 8px; }
+  .bs-main:hover { border: 0; }
+  .bs-main b { overflow-wrap: anywhere; }
+  .bs-meta { display: flex; gap: 6px; flex: none; }
+  .chip { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--raise); color: var(--mute); white-space: nowrap; }
+  .bs-det { padding: 8px 12px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .bs-det p { margin: 0 0 6px; }
+  .bs-det h4 { margin: 12px 0 6px; font-size: 13px; color: var(--gold); }
+  .bs-det ul { margin: 0 0 6px; padding-left: 18px; }
+  .bs-atr { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 8px 0; text-align: center; }
+  .bs-atr div { background: var(--raise); border-radius: 6px; padding: 4px 0; display: grid; }
+  .bs-atr span, .bs-atr small { font-size: 10px; color: var(--mute); }
+  .bs-atr b { font-size: 14px; }
+
+  /* caixa de exportar e importar */
+  button:disabled { opacity: .5; cursor: default; }
+  button:disabled:hover { border-color: var(--line); }
+  #modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, .6); padding: 12px; }
+  #modal[hidden] { display: none; }
+  .mdl-painel { width: 100%; max-width: 420px; max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 10px; }
+  .mdl-lista { max-height: 260px; overflow: auto; display: grid; gap: 8px; padding: 10px; background: var(--raise); border-radius: 8px; }
+  .mdl-painel textarea { width: 100%; background: var(--raise); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
+  .mdl-msg { margin: 0; color: var(--gold); font-weight: 600; }
+  .mdl-erro { color: #ff8c84; }
+
+  /* painel de fichas completas (ao lado) */
+  #painelFichas { display: flex; flex-direction: column; width: 440px; flex: none; height: 100%; border-left: 1px solid var(--line); background: var(--bg); }
+  #painelFichas[hidden] { display: none; }
+  #painelFichas.min { width: 36px; align-items: center; padding-top: 6px; gap: 8px; }
+  .abas-ficha { display: flex; align-items: flex-end; gap: 4px; padding: 6px 6px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .abas-ficha .abas { display: flex; gap: 2px; overflow-x: auto; flex: 1; min-width: 0; }
+  .abas-ficha > .icone { margin-bottom: 4px; }
+  .aba-f { display: flex; align-items: center; max-width: 160px; flex: none; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--raise); }
+  .aba-f.ativa { background: var(--bg); border-color: var(--gold); }
+  .aba-f-nome { background: none; border: 0; padding: 7px 4px 7px 10px; max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .aba-f-x { background: none; border: 0; padding: 4px 8px; color: var(--mute); font-size: 15px; line-height: 1; }
+  .aba-f-nome:hover, .aba-f-x:hover { border: 0; }
+  #fichaCorpo { flex: 1; overflow: auto; padding: 12px; }
+  .ficha-titulo { margin: 0 0 6px; font-size: 18px; }
+  .badge-f { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--gold); color: #1b1503; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .mcard { flex-wrap: wrap; }
+  .mcard .info { flex: 1 1 130px; }
+  .mcard .bt { margin-left: auto; }
+
+  /* resistências e imunidades */
+  .resist { display: grid; gap: 8px; }
+  .resrow { display: flex; gap: 8px; align-items: flex-start; }
+  .restit { flex: none; width: 92px; padding-top: 5px; font-size: 12px; font-weight: 650; color: var(--mute); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--raise); }
+  .chip.add { border-style: dashed; color: var(--mute); }
+
+  /* histórico */
+  .h { padding: 10px 12px; background: var(--panel); border-radius: 10px; margin-bottom: 8px; }
+  .h .who { display: flex; gap: 8px; align-items: baseline; }
+  .h .who time { margin-left: auto; color: var(--mute); font-size: 12px; }
+  .h .pl { color: var(--mute); font-size: 12px; }
+  .h .who .icone { padding: 4px 6px; }
+  .h.desfeito { opacity: .65; }
+  .h.log { border-left: 3px solid var(--gold); }
+  .h .what { margin: 2px 0; font-weight: 600; }
+  .h .calc, .h .dl { font-size: 13px; color: #cfcde0; }
+  .h s { color: var(--mute); }
+  .h em { font-style: normal; font-weight: 650; }
+  .h em.g { color: #ffd266; }
+  .h em.r { color: #ff8c84; }
+
+  #toast {
+    position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px;
+    background: #3a2523; border: 1px solid var(--bad); border-radius: 8px;
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  #toast.on { opacity: 1; }
+  /* ---------- celular: gaveta, barra minimizada e layout compacto ---------- */
+  #barraMin { position: fixed; inset: 0; z-index: 60; display: flex; background: var(--panel); border-top: 2px solid var(--gold); }
+  #barraMin[hidden] { display: none; }
+  #barraMin button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 0; background: none; padding: 0 14px; text-align: left; font-weight: 650; }
+  #barraMin .bm-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #barraMin .bm-st { white-space: nowrap; }
+  body.minimizado #app, body.minimizado #toast, body.minimizado #modal { display: none; }
+
+  .cel #app { flex-direction: column; }
+  .cel #principal { flex: 1 1 0; height: auto; min-height: 0; }
+  .cel nav { padding: 4px 6px 0; gap: 0; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .cel nav::-webkit-scrollbar { display: none; }
+  .cel nav button { padding: 10px 11px; min-height: 44px; }
+  .cel nav .icone { width: 44px; height: 44px; margin-left: auto; position: sticky; right: 0; background: var(--bg); border: 0; }
+  .cel #versao { display: none; }
+  .cel #view { padding: 8px; -webkit-overflow-scrolling: touch; }
+  .cel section { margin-bottom: 12px; }
+  .cel button, .cel .seg button { min-height: 40px; }
+  .cel .icone { width: 40px; height: 40px; }
+  .cel .chip { min-height: 0; }
+  .cel input:not([type=checkbox]) { min-height: 40px; font-size: 16px; }
+  .cel .nome { font-size: 19px; }
+  .cel .abil, .cel .abil-h { grid-template-columns: 70px 44px 28px 1fr 22px 1fr; gap: 4px; }
+  .cel .ini { grid-template-columns: 40px 1fr 56px auto; gap: 8px; }
+  .cel .restit { width: 72px; }
+  .cel .mdl-painel { max-width: 100%; padding: 12px; }
+  .cel #faixaIni { padding: 2px 6px; }
+
+  /* dados livres viram uma linha recolhível embaixo */
+  .cel #dados, .cel #dados.fechado { width: 100%; flex-direction: column; gap: 4px; padding: 4px 8px; border-left: 0; border-top: 1px solid var(--line); max-height: 45%; }
+  .cel #dadosToggle { align-self: flex-start; width: auto; padding: 0 12px; min-height: 36px; font-size: 14px; line-height: 1; }
+  .cel #dadosCorpo { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .cel #dadosLista { flex-direction: row; flex-wrap: wrap; flex: 1 1 100%; order: 3; gap: 6px; }
+  .cel .dado { flex: 1 1 52px; min-width: 52px; padding: 10px 0; }
+  .cel .priv { flex-direction: row; gap: 6px; font-size: 13px; }
+  .cel #dados label[title^="Somado"] { display: flex; align-items: center; gap: 6px; }
+  .cel #modLivre { width: 64px; margin-top: 0; }
+
+  /* fichas completas de monstros: tela cheia por cima da extensão */
+  .cel #painelFichas { position: fixed; inset: 0; width: auto; height: auto; z-index: 40; border-left: 0; }
+  .cel #painelFichas.min { inset: auto 6px 70px auto; width: 44px; height: auto; padding: 6px 0; border: 1px solid var(--line); border-radius: 10px; }
+  .cel .aba-f-x { padding: 8px 10px; }
+  .cel #fichaCorpo { padding: 10px; }
+</style>
+</head>
+<body>
+<div id="barraMin" hidden><button id="barraMinBt" data-act="min-restaurar" aria-label="Abrir a extensão"></button></div>
+<div id="app">
+  <div id="principal">
+    <div id="faixaIni" hidden></div>
+    <nav>
+    <button data-tab="fichas">Personagens</button>
+    <button data-tab="hist">Histórico</button>
+    <button data-tab="ini">Iniciativa</button>
+    <button data-tab="bib" data-gm hidden>Biblioteca</button>
+    <button data-tab="cb" data-gm hidden>Combate</button>
+    <button data-tab="inst">Instruções</button>
+    <button data-tab="cfg">Configurações</button>
+    <button id="btnGaveta" class="icone" data-act="min-gaveta" aria-label="Minimizar a extensão" title="Minimizar" hidden>▁</button>
+    <span id="versao" class="mute peq"></span>
+  </nav>
+  <div id="alvoBar" hidden><span id="alvoTxt"></span><button data-act="alvo-cancelar">Cancelar</button></div>
+    <main id="view"></main>
+  </div>
+  <aside id="dados" aria-label="Dados livres">
+    <button id="dadosToggle" data-act="dados-toggle" aria-expanded="true" title="Minimizar dados">›</button>
+    <div id="dadosCorpo">
+      <label class="priv" title="Rolagens privadas"><input type="checkbox" id="privado"><span>Privado</span></label>
+      <div id="dadosLista"></div>
+      <label title="Somado a toda rolagem livre">Mod.<input type="number" id="modLivre" placeholder="0"></label>
+    </div>
+  </aside>
+  <aside id="painelFichas" hidden aria-label="Fichas de monstros abertas"></aside>
+</div>
+<div id="toast" role="status"></div>
+<div id="modal" hidden></div>
+<datalist id="tipos">
+  <option value="ácido"><option value="contundente"><option value="cortante"><option value="elétrico">
+  <option value="energético"><option value="frio"><option value="fogo"><option value="necrótico">
+  <option value="perfurante"><option value="psíquico"><option value="Cura"><option value="radiante"><option value="trovejante">
+  <option value="venenoso">
+</datalist>
+
+<script type="module">
+import OBR, * as SDK from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+import { sincronizarToken, sincronizarMonstro, limparBarra, removerAlvo, definirAviso, ALVO_KEY, TIPOS_DANO, tipoDanoChave, listaTipos, descontarDano, danoEfetivo } from "./lib-v12.js";
+import { converterLivroRelatorio, normalizarBestiario } from "./livro-v2.js";
+
+const { buildShape, buildText, buildPath, buildImage } = SDK;
+const PC = SDK.PathCommand || { MOVE: 0, LINE: 1, QUAD: 2, CONIC: 3, CUBIC: 4, CLOSE: 5 };
+
+/* ---------- constantes e utilitários ---------- */
+const CANAL = "fichas-dnd/roll";
+const CANAL_DESFAZER = "fichas-dnd/desfazer"; // pedido de desfazer: { rollId, tokenId, por, publico }
+const CANAL_DANO = "fichas-dnd/dano"; // dano de ataque direcionado: { tokenId, total, partes: [{ type, total }] }
+const UI_KEY = "fichas-dnd/ui";
+const STORE = "fichas-dnd:personagens";
+const INIT_KEY = "fichas-dnd/iniciativa"; // guardado em cada token: { valor, t }
+const TURNO_KEY = "fichas-dnd/turno";      // guardado na cena: { round, activeId }
+// Perícias do D&D 5e (2024): [chave, nome, atributo]. Em c.skills: 1 = proficiente, 2 = especialista (bônus de proficiência dobrado).
+const PERICIAS = [
+  ["acrobacia", "Acrobacia", "des"], ["adestrar", "Adestrar Animais", "sab"], ["arcanismo", "Arcanismo", "int"],
+  ["atletismo", "Atletismo", "for"], ["enganacao", "Enganação", "car"], ["historia", "História", "int"],
+  ["intuicao", "Intuição", "sab"], ["intimidacao", "Intimidação", "car"], ["investigacao", "Investigação", "int"],
+  ["medicina", "Medicina", "sab"], ["natureza", "Natureza", "int"], ["percepcao", "Percepção", "sab"],
+  ["atuacao", "Atuação", "car"], ["persuasao", "Persuasão", "car"], ["religiao", "Religião", "int"],
+  ["prestidigitacao", "Prestidigitação", "des"], ["furtividade", "Furtividade", "des"], ["sobrevivencia", "Sobrevivência", "sab"]
+];
+const ABREV_ATR = { for: "For", des: "Des", con: "Con", int: "Int", sab: "Sab", car: "Car" };
+let modalPer = null; // modal de perícias aberto (só na edição da ficha)
+const ATRIBUTOS = [
+  ["for", "Força"], ["des", "Destreza"], ["con", "Constituição"],
+  ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]
+];
+const VERSAO = "v28";
+let leve = localStorage.getItem("fichas-dnd:leve") === "1";
+const PROPRIEDADES = [
+  ["magia-escalonavel", "Magia escalonável", "Com várias linhas de dano (ou cura), usa só uma delas, escolhida antes de usar o ataque, em vez de somar todas."],
+  ["precisao-elfica", "Precisão élfica", "Ao atacar com vantagem, rola o d20 três vezes e fica com o melhor."],
+  ["armas-grandes", "Mestre de armas grandes", "Ao rolar os dados de dano, 1 e 2 viram 3."],
+  ["critico-aumentado", "Crítico aumentado", "O ataque é crítico com 19 ou 20 no acerto."],
+  ["adepto-elemental", "Adepto elemental", "O dano ignora resistências e, ao rolar o dano, 1 conta como 2."],
+  ["brigao", "Brigão de Taverna", "Ao rolar 1 num dado de dano, rerrola esse dado uma vez."],
+  ["ataque-multiplo", "Ataque múltiplo", "Ao atacar, pergunta quantos ataques fazer e rola todos. Vantagem/desvantagem seguem a regra dos ataques individuais: só o primeiro ataque usa a escolha atual, a menos que ela esteja travada (aí vale para todos)."]
+];
+const listaProps = (l) => PROPRIEDADES.map((p) => p[0]).filter((k) => Array.isArray(l) && l.includes(k));
+const temProp = (a, k) => listaProps(a && a.props).includes(k);
+const nomeProp = (k) => (PROPRIEDADES.find((p) => p[0] === k) || [k, k])[1];
+const propsTexto = (a) => listaProps(a.props).map(nomeProp).join(", ");
+const DADOS_LIVRES = [4, 6, 8, 10, 12, 20, 100];
+const MON_STORE = "fichas-dnd:monstros";   // biblioteca de monstros (navegador do mestre)
+const MON_KEY = "fichas-dnd/monstro";      // no token da instância: { iid }
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inteiro = (v, padrao = 0) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : padrao; };
+const modificador = (valor) => Math.floor((valor - 10) / 2);
+const sinal = (n) => (n >= 0 ? "+" : "−") + Math.abs(n);
+const $ = (sel) => document.querySelector(sel);
+
+/* ---------- estado ---------- */
+let personagens = carregar();
+let abertoId = null;
+let editando = false; // false = resumo para rolagens, true = edição completa
+let aba = "fichas";
+let modo = "normal"; // normal | adv | dis
+let modoTravado = false; // travado: continua valendo em todas as rolagens até escolher outra opção
+let salaId = "sala";
+let nomeJogador = "Jogador";
+let timerSync = null;
+
+const view = $("#view");
+
+function novoPersonagem() {
+  return {
+    id: uid(), name: "Novo personagem", ac: 10, hp: 10, hpMax: 10, thp: 0, resist: [], imune: [], saveMod: 0, prof: 2, iniMod: 0,
+    abil: { for: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
+    saves: {}, skills: {}, attacks: [], tokenId: null
+  };
+}
+
+function saneiaPericias(o) {
+  const r = {};
+  for (const [k] of PERICIAS) { const v = Number(o && o[k]); if (v === 1 || v === 2) r[k] = v; }
+  return r;
+}
+const ehCura = (d) => String(d.type || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() === "cura";
+const soCura = (a) => a.damage.length > 0 && a.damage.every(ehCura);
+const nivelPericia = (c, k) => { const v = c.skills && c.skills[k]; return v === 2 ? 2 : v === 1 ? 1 : 0; };
+const bonusPericia = (c, p) => modificador(c.abil[p[2]]) + nivelPericia(c, p[0]) * inteiro(c.prof, 2);
+
+function normalizar(c) {
+  const base = novoPersonagem();
+  return {
+    ...base, ...c,
+    abil: { ...base.abil, ...(c.abil || {}) },
+    saves: { ...(c.saves || {}) }, skills: saneiaPericias(c.skills),
+    saveMod: inteiro(c.saveMod, 0), thp: Math.max(0, inteiro(c.thp, 0)), resist: listaTipos(c.resist), imune: listaTipos(c.imune),
+    attacks: (c.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [], props: listaProps(a.props) }))
+  };
+}
+
+function carregar() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(STORE) || "[]");
+    return Array.isArray(lista) ? lista.map(normalizar) : [];
+  } catch (e) { return []; }
+}
+function salvar() { localStorage.setItem(STORE, JSON.stringify(personagens)); atualizarBarraMin(); }
+const atual = () => personagens.find((p) => p.id === abertoId);
+
+let avisoTimer;
+function aviso(texto) {
+  const el = $("#toast");
+  el.textContent = texto;
+  el.classList.add("on");
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => el.classList.remove("on"), 4500);
+}
+
+/* ---------- dados ---------- */
+function dado(faces) {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return (a[0] % faces) + 1;
+}
+
+// Lê expressões como "1d8+3", "2d6+1d4+2" ou "1d10-1".
+function lerExpressao(texto) {
+  const s = String(texto).replace(/\s+/g, "").replace(/−/g, "-");
+  if (!s) return null;
+  const termos = s.match(/[+-]?[^+-]+/g);
+  if (!termos || termos.join("") !== s) return null;
+  const saida = [];
+  for (const t of termos) {
+    const m = t.match(/^([+-]?)(?:(\d*)d(\d+)|(\d+))$/i);
+    if (!m) return null;
+    const sgn = m[1] === "-" ? -1 : 1;
+    if (m[3]) {
+      const qtd = m[2] === "" ? 1 : parseInt(m[2], 10);
+      const faces = parseInt(m[3], 10);
+      if (qtd < 1 || qtd > 50 || faces < 2 || faces > 1000) return null;
+      saida.push({ sgn, qtd, faces });
+    } else {
+      saida.push({ sgn, fixo: parseInt(m[4], 10) });
+    }
+  }
+  return saida;
+}
+
+// No crítico, a quantidade de dados dobra (o bônus fixo não).
+// Um dado de dano com as regras das propriedades: rerrola 1 (Brigão), valor mínimo (Armas grandes = 3, Adepto = 2).
+function dadoComRegras(faces, opc) {
+  let v = dado(faces);
+  const passos = [v];
+  if (opc.reroll1 && v === 1) { v = dado(faces); passos.push(v); }
+  if (opc.min && v < opc.min) { v = opc.min; passos.push(v); }
+  return { v, txt: passos.join("→") };
+}
+
+function rolarExpressao(texto, critico, opc = {}) {
+  const termos = lerExpressao(texto);
+  if (!termos) return null;
+  let total = 0;
+  const partes = [];
+  for (const t of termos) {
+    if (t.faces) {
+      const qtd = critico ? t.qtd * 2 : t.qtd;
+      const sorteios = Array.from({ length: qtd }, () => dadoComRegras(t.faces, opc));
+      total += t.sgn * sorteios.reduce((acc, x) => acc + x.v, 0);
+      partes.push(`${t.sgn < 0 ? "-" : "+"}${qtd}d${t.faces}[${sorteios.map((x) => x.txt).join(",")}]`);
+    } else {
+      total += t.sgn * t.fixo;
+      partes.push(`${t.sgn < 0 ? "-" : "+"}${t.fixo}`);
+    }
+  }
+  return { total, detalhe: partes.join(" ").replace(/^\+/, "") };
+}
+
+function rolarDado(faces, m, elfica) {
+  const dados = [dado(faces)];
+  if (m !== "normal") dados.push(dado(faces));
+  let usado = 0;
+  if (m === "adv" && elfica) dados.push(dado(faces));
+  if (m === "adv") usado = dados.indexOf(Math.max(...dados));
+  if (m === "dis" && dados[1] < dados[0]) usado = 1;
+  return { dados, usado, valor: dados[usado] };
+}
+
+// Versão da rolagem de monstro que os jogadores podem ver: só o resultado final.
+function rolagemPublica(r) {
+  return {
+    id: r.id, t: r.t, rodada: r.rodada, player: r.player, kind: r.kind, label: r.label, char: r.char,
+    mode: "normal", faces: r.faces || 20, oculto: true,
+    d20: r.d20 ? [r.total] : null, used: 0, mod: 0, total: r.total,
+    crit: !!r.crit, fumble: false, motivos: r.motivos,
+    damage: (r.damage || []).map((d) => ({ type: d.type, total: d.total, efeito: d.efeito })),
+    alvo: r.alvo ? { nome: r.alvo.nome, resultado: r.alvo.resultado, tokenId: r.alvo.tokenId, desf: r.alvo.desf, cura: r.alvo.cura } : undefined
+  };
+}
+
+// Com "monstro", o mestre vê tudo e os jogadores só recebem a versão pública,
+// e apenas se o mestre ligou "revelar rolagens" naquele monstro.
+async function enviar(rolagem, monstro) {
+  rolagem.id = uid();
+  rolagem.t = Date.now();
+  rolagem.player = nomeJogador;
+  rolagem.de = meuId;
+  if (turno && turno.round > 0) rolagem.rodada = turno.round;
+  if (monstro) rolagem.publico = !!monstro.revelarRolagens; // jogadores veem este ataque?
+  try {
+    if (monstro) {
+      await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "LOCAL" });
+      if (monstro.revelarRolagens) {
+        await OBR.broadcast.sendMessage(CANAL, rolagemPublica(rolagem), { destination: "REMOTE" });
+      }
+    } else {
+      await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "ALL" });
+    }
+  } catch (e) {
+    aviso("Não consegui enviar a rolagem. Abra a extensão dentro de uma sala do Owlbear.");
+  }
+}
+
+const limiteCritico = (a) => (temProp(a, "critico-aumentado") ? 19 : 20);
+
+const CONDICOES = [["bencao", "Bênção"], ["amedrontado", "Amedrontado"], ["envenenado", "Envenenado"],
+  ["atordoado", "Atordoado/Inconsciente"], ["paralisado", "Paralisado"], ["restringido", "Restringido"]];
+const listaCond = (l) => CONDICOES.map((x) => x[0]).filter((k) => Array.isArray(l) && l.includes(k));
+
+// Junta o que foi marcado nos botões com o que vem das condições. Vantagem + desvantagem = normal.
+function modoComCondicoes(manual, c, tipo, condAlvo) {
+  const minhas = listaCond(c.cond);
+  const alvo = listaCond(condAlvo);
+  const quais = tipo === "attack" ? ["amedrontado", "envenenado", "restringido"] : tipo === "check" ? ["envenenado"] : [];
+  const dis = quais.filter((k) => minhas.includes(k));
+  const adv = tipo === "attack" ? ["atordoado", "paralisado", "restringido"].filter((k) => alvo.includes(k)) : [];
+  const temAdv = manual === "adv" || adv.length > 0;
+  const temDis = manual === "dis" || dis.length > 0;
+  const m = temAdv && temDis ? "normal" : temAdv ? "adv" : temDis ? "dis" : "normal";
+  const nomes = (l) => l.map((k) => CONDICOES.find((x) => x[0] === k)[1].toLowerCase()).join(" e ");
+  const anulou = temAdv && temDis ? " (anulada: rolagem normal)" : "";
+  const motivos = [];
+  if (adv.length) motivos.push(`Vantagem porque o alvo está ${nomes(adv)}${anulou}`);
+  if (dis.length) motivos.push(`Desvantagem por estar ${nomes(dis)}${anulou}`);
+  return { m, motivos };
+}
+
+const naoPodeAtacar = (c) => {
+  const sim = listaCond(c.cond).some((k) => k === "atordoado" || k === "paralisado");
+  if (sim) aviso("Atordoado, inconsciente ou paralisado: não pode rolar ataques.");
+  return sim;
+};
+
+function perguntarCritico(nome) {
+  return new Promise((resolve) => {
+    const el = document.createElement("div");
+    el.style.cssText = "position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#000a;padding:16px";
+    el.innerHTML = `<div class="inst" role="dialog" aria-modal="true"><p>O alvo ${esc(nome)} está paralisado. O dano foi crítico?</p>
+      <div class="row"><button class="primary" data-r="1">Sim</button><button data-r="">Não</button></div></div>`;
+    el.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-r]");
+      if (b) { el.remove(); resolve(!!b.dataset.r); }
+    });
+    document.body.appendChild(el);
+  });
+}
+
+function rolagemD20(c, tipo, rotulo, bonus, minCrit = 20, elfica = false, condAlvo = []) {
+  const { m, motivos } = modoComCondicoes(modo, c, tipo, condAlvo);
+  let bencao = 0;
+  if (tipo !== "check" && listaCond(c.cond).includes("bencao")) {
+    bencao = dado(4);
+    motivos.push("Bênção");
+  }
+  const r = rolarDado(20, m, elfica);
+  if (!modoTravado) modo = "normal";
+  marcarModo();
+  return {
+    kind: tipo, label: rotulo, char: c.name, mode: m, faces: 20,
+    d20: r.dados, used: r.usado, mod: bonus, bencao, total: r.valor + bencao + bonus, motivos,
+    crit: r.valor >= minCrit, fumble: r.valor === 1, damage: []
+  };
+}
+
+function rolarTeste(c, chave) {
+  const nome = ATRIBUTOS.find((a) => a[0] === chave)[1];
+  enviar(rolagemD20(c, "check", `Teste de ${nome}`, modificador(c.abil[chave])));
+}
+
+function rolarSalvaguarda(c, chave) {
+  const nome = ATRIBUTOS.find((a) => a[0] === chave)[1];
+  const bonus = modificador(c.abil[chave]) + (c.saves[chave] ? c.prof : 0) + inteiro(c.saveMod, 0);
+  enviar(rolagemD20(c, "save", `Salvaguarda de ${nome}`, bonus));
+}
+
+function rolarPericia(c, chave) {
+  const p = PERICIAS.find((x) => x[0] === chave);
+  if (!p) return;
+  enviar(rolagemD20(c, "check", `Teste de ${p[1]}`, bonusPericia(c, p)));
+}
+
+// Rolagem aleatória sem modificadores. Vantagem/desvantagem só valem para o d20.
+function rolarLivre(c, faces) {
+  const m = faces === 20 ? modo : "normal";
+  const r = rolarDado(faces, m);
+  if (faces === 20) { modo = "normal"; marcarModo(); }
+  enviar({
+    kind: "free", label: `Rolagem livre: d${faces}`, char: c.name, mode: m, faces,
+    d20: r.dados, used: r.usado, mod: 0, total: r.valor, crit: false, fumble: false, damage: []
+  });
+}
+
+// Magia escalonável: a linha escolhida antes do ataque (vale também para ataques repetidos).
+const linhaEscolhida = new WeakMap();
+const escalonavel = (a) => temProp(a, "magia-escalonavel") && a.damage.length > 1;
+const danoTexto = (a) => a.damage.map((d) => `${d.dice} ${d.type}`.trim()).join(temProp(a, "magia-escalonavel") ? " ou " : " + ");
+async function escolherLinha(a) {
+  linhaEscolhida.delete(a);
+  const r = await escolher(`Qual dano usar em <b>${esc(a.name || "sem nome")}</b>?`,
+    [...a.damage.map((d, j) => [String(j), esc(`${d.dice} ${d.type}`.trim() || "sem dados")]), ["x", "Cancelar"]]);
+  if (r === "x") return false;
+  linhaEscolhida.set(a, Number(r));
+  return true;
+}
+
+function rolarDanos(a, critico) {
+  const lista = [];
+  const linhas = escalonavel(a) && linhaEscolhida.has(a) ? [a.damage[linhaEscolhida.get(a)]].filter(Boolean) : a.damage;
+  const opc = {
+    min: Math.max(temProp(a, "armas-grandes") ? 3 : 0, temProp(a, "adepto-elemental") ? 2 : 0),
+    reroll1: temProp(a, "brigao")
+  };
+  const ignoraRes = temProp(a, "adepto-elemental");
+  for (const d of linhas) {
+    const cura = ehCura(d);
+    const r = rolarExpressao(d.dice, cura ? false : critico, cura ? {} : opc);
+    if (!r) { aviso(`Dano inválido: "${d.dice}". Use algo como 1d8+3.`); return null; }
+    const linha = { type: d.type, expr: d.dice, total: r.total, detail: r.detalhe };
+    if (ignoraRes && !cura) linha.ignoraRes = true;
+    lista.push(linha);
+  }
+  return lista;
+}
+
+function atacar(c, i, monstro, qtd, escolhido) {
+  if (naoPodeAtacar(c)) return;
+  const a = c.attacks[i];
+  if (a.damage.some((d) => !lerExpressao(d.dice))) {
+    aviso("Há um dano com expressão inválida. Use algo como 1d8+3.");
+    return;
+  }
+  if (!escolhido && qtd === undefined && escalonavel(a)) {
+    escolherLinha(a).then((ok) => { if (ok) atacar(c, i, monstro, qtd, true); });
+    return;
+  }
+  if (a.area) { soDano(c, i, monstro, true); return; } // efeito em área: só as rolagens de dano
+  // Ataque múltiplo: primeiro pergunta quantos ataques fazer.
+  if (qtd === undefined && temProp(a, "ataque-multiplo")) { perguntarQuantidade(c, i, monstro); return; }
+  qtd = qtd || 1;
+  if (a.target) { escolherAlvo(c, i, monstro, false, qtd); return; }
+  repetirAtaques(qtd, () => atacarSemAlvo(c, i, monstro), modo, modoTravado);
+}
+
+function atacarSemAlvo(c, i, monstro) {
+  const a = c.attacks[i];
+  const rolagem = rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit), limiteCritico(a), temProp(a, "precisao-elfica"));
+  // Falha crítica sempre erra, então não rola o dano.
+  if (!rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+  enviar(rolagem, monstro);
+  return rolagem;
+}
+
+// Faz vários ataques seguidos, com a mesma regra de ataques individuais: se a vantagem/desvantagem
+// estava só marcada, vale apenas para o primeiro ataque; se estava travada, vale para todos.
+// Entre um e outro há uma pausa para a animação de cada rolagem poder ser vista.
+let atacandoVarios = false;
+async function repetirAtaques(qtd, fazer, modoFixo, travado) {
+  if (qtd <= 1) { await fazer(); return; }
+  if (atacandoVarios) { aviso("Espere os ataques anteriores terminarem."); return; }
+  atacandoVarios = true;
+  try {
+    for (let k = 0; k < qtd; k++) {
+      modo = (k === 0 || travado) ? (modoFixo || "normal") : "normal";
+      marcarModo();
+      const rolagem = await fazer();
+      if (k < qtd - 1) {
+        const linhas = rolagem && rolagem.damage ? rolagem.damage.length : 0;
+        await new Promise((r) => setTimeout(r, 3400 + linhas * 600));
+      }
+    }
+  } finally {
+    atacandoVarios = false;
+    if (!modoTravado) modo = "normal";
+    marcarModo();
+  }
+}
+
+// ---- pergunta de quantos ataques
+let modalMulti = null; // { ref, i }
+function perguntarQuantidade(c, i, monstro) {
+  const ref = monstro ? "i" + c.iid : "p" + c.id;
+  modalEstado = null; modalRes = null; modalProp = null;
+  modalMulti = { ref, i };
+  renderModal();
+}
+function renderModalMulti() {
+  const el = $("#modal");
+  const ent = modalMulti && alvoRes(modalMulti.ref);
+  const atk = ent && ent.attacks[modalMulti.i];
+  if (!atk) { modalMulti = null; el.hidden = true; el.innerHTML = ""; return; }
+  const nomeModo = modo === "adv" ? "vantagem" : "desvantagem";
+  const textoModo = modo === "normal"
+    ? "Todos os ataques serão rolados sem vantagem ou desvantagem."
+    : modoTravado
+      ? `Todos os ataques serão rolados com ${nomeModo} (travada).`
+      : `Só o primeiro ataque será rolado com ${nomeModo}; os demais, normais.`;
+  el.hidden = false;
+  el.innerHTML = `<div class="mdl-painel" role="dialog" aria-modal="true">
+    <h2 style="margin:0">Ataque múltiplo</h2>
+    <p class="mute" style="margin:0">Quantos ataques com <b>${esc(atk.name || "ataque sem nome")}</b>?</p>
+    <label>Quantidade<input id="multiQtd" type="number" min="1" max="20" value="2" inputmode="numeric"></label>
+    <p class="mute peq" style="margin:0">${textoModo}</p>
+    <div class="row center">
+      <button class="primary" data-act="multi-ok">Atacar</button>
+      <button data-act="res-fechar">Cancelar</button>
+    </div>
+  </div>`;
+  const campo = el.querySelector("#multiQtd");
+  if (campo) {
+    campo.focus(); campo.select();
+    campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter") confirmarMultiplo(); });
+  }
+}
+function confirmarMultiplo() {
+  const e = modalMulti;
+  if (!e) return;
+  const campo = $("#multiQtd");
+  const n = Math.max(1, Math.min(20, inteiro(campo && campo.value, 1)));
+  const ent = alvoRes(e.ref);
+  fecharModal();
+  if (ent) atacar(ent, e.i, e.ref[0] === "i" ? ent : undefined, n);
+}
+
+function soDano(c, i, monstro, escolhido) {
+  if (naoPodeAtacar(c)) return;
+  const a = c.attacks[i];
+  if (!escolhido && escalonavel(a)) {
+    escolherLinha(a).then((ok) => { if (ok) soDano(c, i, monstro, true); });
+    return;
+  }
+  // Alvo guiado ligado: mesmo no "só dano" é preciso clicar no token que recebe o dano.
+  if (a.target && !a.area) {
+    if (a.damage.some((d) => !lerExpressao(d.dice))) { aviso("Há um dano com expressão inválida. Use algo como 1d8+3."); return; }
+    if (!a.damage.length) { aviso("Esse ataque ainda não tem dano cadastrado."); return; }
+    escolherAlvo(c, i, monstro, true);
+    return;
+  }
+  const danos = rolarDanos(a, false);
+  if (!danos) return;
+  if (!danos.length) { aviso("Esse ataque ainda não tem dano cadastrado."); return; }
+  enviar({
+    kind: "damage", label: `Dano: ${a.name || "sem nome"}`, char: c.name,
+    mode: "normal", d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false, damage: danos
+  }, monstro);
+}
+
+/* ---------- token: barra de vida (acima) e CA (canto superior direito) ---------- */
+function agendarSync() {
+  clearTimeout(timerSync);
+  const c = atual();
+  if (!c || !c.tokenId) return;
+  timerSync = setTimeout(() => sincronizarToken(c, false), 500);
+}
+
+async function vincular(c) {
+  try {
+    const sel = await OBR.player.getSelection();
+    if (!sel || sel.length !== 1) { aviso("Selecione exatamente um token no mapa."); return; }
+    const [item] = await OBR.scene.items.getItems(sel);
+    if (!item) { aviso("Não encontrei o token selecionado."); return; }
+    if (c.tokenId && c.tokenId !== item.id) { await limparBarra(c); await removerAlvo(c.tokenId); }
+    c.tokenId = item.id;
+    salvar();
+    await sincronizarToken(c, true);
+    renderFicha();
+  } catch (e) {
+    aviso("Não deu para vincular: " + (e.message || e));
+  }
+}
+
+async function desvincular(c) {
+  try { await limparBarra(c); await removerAlvo(c.tokenId); } catch (e) { /* cena fechada */ }
+  c.tokenId = null;
+  salvar();
+  renderFicha();
+}
+
+
+/* ---------- aba de instruções ---------- */
+const INSTRUCOES = [
+ {
+  "t": "Criar e vincular a ficha (jogador)",
+  "i": [
+   {
+    "b": true,
+    "x": "Em Personagens, clique em Novo e depois em Editar para preencher a ficha: nome, CA, PV, bônus de proficiência, atributos e salvaguardas."
+   },
+   {
+    "b": true,
+    "x": "Em Token no mapa, selecione seu token no mapa e clique em Vincular ao token selecionado. A partir daí, a barra de vida e a CA aparecem nesse token."
+   },
+   {
+    "b": true,
+    "x": "Há um campo de modificador geral de salvaguardas, abaixo dos atributos. Ele é somado a todas as suas salvaguardas."
+   },
+   {
+    "b": false,
+    "x": "Clique em Concluir para voltar à ficha."
+   }
+  ]
+ },
+ {
+  "t": "Rolar dados",
+  "i": [
+   {
+    "b": true,
+    "x": "Na ficha, clique nos testes, salvaguardas, ataques e na iniciativa. A animação aparece na tela de todos e o resultado vai para o Histórico."
+   },
+   {
+    "b": true,
+    "x": "Antes de rolar, você pode escolher Normal, Vantagem ou Desvantagem. A escolha vale para a próxima rolagem de d20. Clicar uma segunda vez na opção faz ele travar em vantagem ou desvantagem até que você destrave manualmente (o botão fica verde)."
+   },
+   {
+    "b": true,
+    "x": "O painel lateral pode ser usado para rolar dados livremente. A opção Privado esconde a rolagem dos outros, mas não do mestre. Clicar nos dados várias vezes em sequência faz com que ele role os dados todos juntos."
+   }
+  ]
+ },
+ {
+  "t": "Ataques",
+  "i": [
+   {
+    "b": true,
+    "x": "Em Editar, clique em Novo ataque. Preencha o nome, o bônus de acerto e os danos (por exemplo 1d8+3, com o tipo de dano)."
+   },
+   {
+    "b": true,
+    "x": "O botão Atacar rola o acerto e o dano. Só dano rola apenas o dano. Um 20 natural é crítico e dobra os dados de dano."
+   },
+   {
+    "b": true,
+    "x": "Ataque direcionado (o ícone de alvo): ao atacar, você clica no token alvo. O sistema compara o acerto com a CA, rola o dano e desconta a vida do alvo automaticamente. Com ele ligado, \"Só dano\" também pede um alvo. Só funciona se o token alvo também estiver configurado."
+   }
+  ]
+ },
+ {
+  "t": "Vida, vida temporária, resistências e imunidades",
+  "i": [
+   {
+    "b": true,
+    "x": "Para mexer na vida à mão, escreva um valor (número ou dados, como 2d6) e clique em Dano ou Cura."
+   },
+   {
+    "b": true,
+    "x": "THP define a vida temporária com esse valor. Ela substitui a que você já tinha, não soma. Ela é gasta antes da vida e aparece como uma faixa azul sobre a barra de vida do token."
+   },
+   {
+    "b": true,
+    "x": "Em Resistências e Imunidades, perto do topo da ficha, clique em + Adicionar e marque os tipos de dano."
+   }
+  ]
+ },
+ {
+  "t": "Histórico",
+  "i": [
+   {
+    "b": true,
+    "x": "Mostra todas as rolagens, com a rodada e o horário. Ataques críticos são marcados."
+   },
+   {
+    "b": true,
+    "x": "Em ataques direcionados que tiraram vida, aparece um ícone de desfazer. Ele devolve a vida e a vida temporária que aquele ataque tirou, e um aviso de \"dano desfeito\" entra no histórico. Só o mestre e o dono da ficha atingida podem desfazer."
+   }
+  ]
+ },
+ {
+  "t": "Iniciativa",
+  "i": [
+   {
+    "b": true,
+    "x": "Clique em Iniciativa na sua ficha para rolar. O valor entra na ordem da aba Iniciativa, que também pode ser editado manualmente."
+   },
+   {
+    "b": true,
+    "x": "Essa aba mostra a ordem e a rodada atual, e o mestre avança os turnos nela."
+   }
+  ]
+ },
+ {
+  "t": "Biblioteca (para o mestre)",
+  "i": [
+   {
+    "b": true,
+    "x": "Crie monstros do zero ou pegue um do Bestiário (Monster Manual 2024). Os monstros do bestiário já vêm com todas as informações básicas preenchidas."
+   },
+   {
+    "b": true,
+    "x": "Fichas de monstros são mais simplificadas que personagens e não tem atributos."
+   },
+   {
+    "b": true,
+    "x": "Você precisa vincular um token a cada monstro, independente de ser criado ou puxado do bestiário. Esse token pode ser escolhido direto da sua biblioteca do owlbear."
+   },
+   {
+    "b": true,
+    "x": "Preparar: manda uma cópia do monstro para a aba Combate. Isso faz o token do monstro aparecer no centro da tela (escondido) e a iniciativa ser rolada. Você pode preparar várias cópias do mesmo monstro."
+   },
+   {
+    "b": true,
+    "x": "Clicar no ícone de ficha abre a ficha original do monstro em uma aba lateral, apenas para visualização. Apenas para as fichas que vieram do bestiário."
+   }
+  ]
+ },
+ {
+  "t": "Combate (para o mestre)",
+  "i": [
+   {
+    "b": true,
+    "x": "Escolha se os jogadores veem a vida e as rolagens dos monstros."
+   },
+   {
+    "b": true,
+    "x": "Role a iniciativa de todos de uma vez, se não quiser utilizar as rolagens anteriores."
+   },
+   {
+    "b": true,
+    "x": "Cada monstro tem seus botões de ataque, dano, cura e THP."
+   },
+   {
+    "b": true,
+    "x": "O lápis edita a ficha só daquela criatura em combate, sem mexer na ficha da biblioteca."
+   }
+  ]
+ },
+ {
+  "t": "Dicas",
+  "i": [
+   {
+    "b": true,
+    "x": "As fichas ficam salvas no cache do seu navegador, independente de qual mesa você esteja."
+   },
+   {
+    "b": true,
+    "x": "Exportar e Importar (em Personagens e na Biblioteca) servem para fazer backup das fichas e levá-las para outra sala."
+   },
+   {
+    "b": true,
+    "x": "Se a barra do token ficar desatualizada, use Atualizar token na ficha."
+   }
+  ]
+ }
+];
+
+const limiteHist = () => Math.min(1000, Math.max(1, inteiro(localStorage.getItem("fichas-dnd:hist-max"), 200)));
+const interruptor = (attr, ligado, texto) =>
+  `<label class="sw"><span>${texto}</span><input type="checkbox" role="switch" ${attr} ${ligado ? "checked" : ""}></label>`;
+function renderConfig() {
+  view.innerHTML = `
+    <div class="inst">
+      ${interruptor('data-cfg="leve"', leve, "Modo leve")}
+      ${leve ? `<p class="mute peq">Para computadores lentos. Sem animação de dados, transições ou imagens na iniciativa. O resultado aparece num aviso simples; para jogadores, só nas rolagens do próprio personagem e nos ataques contra ele. O resto fica no Histórico.</p>` : ""}
+      <label>Limite de mensagens do histórico (1 a 1000)<input type="number" min="1" max="1000" data-cfg="hist" value="${limiteHist()}"></label>
+      <p class="mute peq" style="margin-top:10px">Tela: ${Object.entries(diagTela).map(([k, v]) => `${k} ${esc(String(v))}`).join(" · ")}</p>
+    </div>
+    ${souGM ? `<div class="inst"><h2>Mestre</h2>
+      ${interruptor('data-cbglobal="vida"', combateOpc.vida, "Revelar vida dos monstros aos jogadores")}
+      ${interruptor('data-cbglobal="rolagens"', combateOpc.rolagens, "Revelar rolagens aos jogadores")}
+      ${interruptor('data-cfg="autoIni"', combateOpc.autoIni, "Rolar iniciativa ao preparar monstro")}
+    </div>` : ""}`;
+}
+function mudarConfig(el) {
+  const k = el.dataset.cfg;
+  if (k === "leve") {
+    leve = el.checked;
+    localStorage.setItem("fichas-dnd:leve", leve ? "1" : "0");
+    aplicarLeve(); renderConfig(); renderFaixa();
+  } else if (k === "hist") {
+    localStorage.setItem("fichas-dnd:hist-max", String(inteiro(el.value, 200)));
+    el.value = limiteHist();
+    localStorage.setItem(chaveHist(), JSON.stringify(lerHist().slice(-limiteHist())));
+  } else if (k === "autoIni") {
+    combateOpc.autoIni = el.checked;
+    localStorage.setItem(chaveOpcCombate(), JSON.stringify(combateOpc));
+  }
+}
+
+function renderInstrucoes() {
+  view.innerHTML = `<div class="inst"><h2 style="margin:0">Instruções</h2>${INSTRUCOES.map((s, n) => {
+    const itens = s.i;
+    let html = "", lista = [];
+    const fechar = () => { if (lista.length) { html += `<ul>${lista.join("")}</ul>`; lista = []; } };
+    for (const it of itens) {
+      if (it.b) lista.push(`<li>${esc(it.x)}</li>`);
+      else { fechar(); html += `<p>${esc(it.x)}</p>`; }
+    }
+    fechar();
+    return `<h3>${n + 1}. ${esc(s.t)}</h3>${html}`;
+  }).join("")}</div>`;
+  view.scrollTop = 0;
+}
+
+/* ---------- telas ---------- */
+function render() {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === aba));
+  if (aba === "hist") return renderHistorico();
+  if (aba === "ini") return renderIniciativa(true);
+  if (aba === "bib") return renderBiblioteca();
+  if (aba === "cb") return renderCombate();
+  if (aba === "inst") return renderInstrucoes();
+  if (aba === "cfg") return renderConfig();
+  return abertoId && atual() ? renderFicha() : renderLista();
+}
+
+const ICONE_LAPIS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>`;
+const ICONE_LIXO = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>`;
+const ICONE_PROX = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l10 8-10 8z"/><path d="M19 5v14"/></svg>`;
+let confirmaPers = null;
+
+function apagarPersonagem(id) {
+  const p = personagens.find((x) => x.id === id);
+  if (!p) return;
+  limparBarra(p).catch(() => {});
+  removerAlvo(p.tokenId);
+  personagens = personagens.filter((x) => x.id !== id);
+  salvar();
+}
+
+function renderLista() {
+  abertoId = null;
+  view.innerHTML = `
+    <div class="top"><h2 style="margin:0">Seus personagens</h2>
+      <button class="primary" data-act="novo">Novo personagem</button></div>
+    <div class="row center" style="margin-bottom:10px">
+      <button data-act="exp:personagens">Exportar</button><button data-act="imp:personagens">Importar</button></div>
+    ${personagens.length ? `<div class="cards">${personagens.map((p) => `
+      <div class="ficha">
+        <button class="ficha-main" data-act="abrir:${p.id}">
+          <b>${esc(p.name)}</b>
+          <span class="stats">PV ${p.hp}/${p.hpMax}, CA ${p.ac}</span>
+        </button>
+        <div class="ficha-bt">
+          <button class="icone" data-act="p-editar:${p.id}" aria-label="Editar ${esc(p.name)}" title="Editar ficha">${ICONE_LAPIS}</button>
+          <button class="icone ${confirmaPers === p.id ? "perigo" : ""}" data-act="p-apagar:${p.id}"
+            aria-label="Apagar ${esc(p.name)}" title="${confirmaPers === p.id ? "Clique de novo para apagar" : "Apagar ficha"}">${ICONE_LIXO}</button>
+        </div>
+      </div>`).join("")}</div>`
+    : `<div class="vazio">Nenhum personagem ainda.<br>Crie o primeiro para começar a rolar dados.</div>`}`;
+}
+
+const ICONE_ALVO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>`;
+const alvoToggle = (atributos, ligado) =>
+  `<label class="alvo" title="Ataque direcionado: você escolhe o token alvo no mapa"><input type="checkbox" ${atributos} ${ligado ? "checked" : ""} aria-label="Ataque direcionado">${ICONE_ALVO}</label>`;
+
+const secaoDados = () => `
+  <section>
+    <h2>Dados</h2>
+    <div class="dados">
+      ${DADOS_LIVRES.map((f) => `<button data-act="dado:${f}" aria-label="Rolar d${f}">d${f}</button>`).join("")}
+    </div>
+  </section>`;
+
+function renderFicha() {
+  const c = atual();
+  if (!c) return renderLista();
+  const rolagem = view.scrollTop;
+  view.innerHTML = (editando ? htmlEdicao(c) : htmlResumo(c)) +
+    (editando ? `<section><button class="danger" data-act="excluir">Excluir personagem</button></section>` : "");
+  view.scrollTop = rolagem;
+  atualizarDerivados();
+  marcarModo();
+}
+
+function barraTopo() {
+  return `<div class="topo">
+    <button class="ghost" data-act="voltar">‹ Personagens</button>
+    ${editando
+      ? `<button class="primary" data-act="concluir">Concluir edição</button>`
+      : `<div class="row center"><button data-act="resetar" title="Volta a vida ao máximo">Resetar ficha</button><button data-act="editar">Editar ficha</button></div>`}
+  </div>`;
+}
+
+function htmlResumo(c) {
+  return `
+    ${barraTopo()}
+    <div class="cabeca">
+      <h1 class="nome">${esc(c.name)}</h1>
+      <div class="dir">
+      <button class="btn-ini" data-act="iniciativa" data-ini-btn></button>
+      <div class="ca" role="img" aria-label="Classe de armadura ${c.ac}">
+        <svg viewBox="0 0 100 112" aria-hidden="true"><path d="M8 14 L50 4 L92 14 L92 56 C92 86 70 102 50 108 C30 102 8 86 8 56 Z"/></svg>
+        <span>${c.ac}</span>
+      </div>
+      </div>
+    </div>
+
+    <section class="vida">
+      <div class="hpbar" aria-label="Pontos de vida"><i></i><em class="thp"></em><span></span></div>
+      <div class="row center">
+        <input id="valor" type="text" autocomplete="off" placeholder="Valor ou dados, ex.: 1d8+3" aria-label="Valor de dano ou cura, aceita dados">
+        <button data-act="dano">Dano</button>
+        <button data-act="cura">Cura</button>
+        <button data-act="thp" title="Define a vida temporária com este valor (substitui a anterior)">THP</button>
+      </div>
+    </section>
+
+    ${htmlResistencias("p" + c.id, c)}
+
+    <section>
+      <div class="modo-linha"><div class="seg" role="group" aria-label="Modo da próxima rolagem">
+        <button data-act="modo:normal">Normal</button>
+        <button data-act="modo:adv">Vantagem</button>
+        <button data-act="modo:dis">Desvantagem</button>
+      </div><small class="mute">Só vale para o próximo teste, clique duas vezes para travar</small></div>
+    </section>
+
+    <section>
+      <h2>Testes e salvaguardas</h2>
+      ${ATRIBUTOS.map(([k, nome]) => `
+      <div class="vabil">
+        <span class="n">${nome}<small>${c.abil[k]}</small></span>
+        <button class="roll" data-act="teste:${k}" data-teste="${k}"></button>
+        <button class="roll ${c.saves[k] ? "prof" : ""}" data-act="salv:${k}" data-salv="${k}"></button>
+      </div>`).join("")}
+      <p class="mute peq">Borda dourada: você é proficiente nessa salvaguarda.</p>
+    </section>
+
+    ${htmlPericiasResumo(c)}
+
+    <section>
+      <h2>Ataques</h2>
+      ${c.attacks.length ? c.attacks.map((a, i) => `
+      <div class="vatk" draggable="true" data-atk="${i}" style="cursor:grab">
+        <div class="info">
+          <b>${esc(a.name || "Sem nome")}</b>
+          <span class="mute peq">${soCura(a) ? "cura, sem rolagem de acerto" : a.area ? "efeito em área, sem rolagem de acerto" : `${sinal(inteiro(a.hit))} para acertar`}</span>
+          <span class="mute peq">${a.damage.length
+            ? esc(danoTexto(a))
+            : "sem dano cadastrado"}</span>
+          ${listaProps(a.props).length ? `<span class="mute peq">Propriedades: ${esc(propsTexto(a))}</span>` : ""}
+        </div>
+        <div class="dir2">
+          ${a.area && !soCura(a) ? "" : alvoToggle(`data-alvo="${i}"`, a.target)}
+          <div class="bt">
+            ${soCura(a) ? `<button class="primary" data-act="so-dano:${i}">Curar</button>`
+              : a.area ? `<button class="primary" data-act="so-dano:${i}">Rolar dano</button>`
+              : `<button data-act="so-dano:${i}">Só dano</button>
+            <button class="primary" data-act="atacar:${i}">Atacar</button>`}
+          </div>
+        </div>
+      </div>`).join("")
+      : `<p class="mute">Nenhum ataque ainda. Use "Editar ficha" para adicionar.</p>`}
+    </section>`;
+}
+
+// Fora da edição: só os botões das perícias marcadas. Sem nenhuma marcada, a seção nem aparece.
+function htmlPericiasResumo(c) {
+  const marcadas = PERICIAS.filter((p) => nivelPericia(c, p[0]));
+  if (!marcadas.length) return "";
+  return `<section>
+      <h2>Perícias</h2>
+      <div class="pericias">${marcadas.map((p) => `<button class="roll prof ${nivelPericia(c, p[0]) === 2 ? "exp" : ""}" data-act="per:${p[0]}" data-per="${p[0]}"></button>`).join("")}</div>
+    </section>`;
+}
+
+function htmlEdicao(c) {
+  return `
+    ${barraTopo()}
+
+    <section>
+      <div class="row">
+        <label class="grow">Nome<input data-path="name" value="${esc(c.name)}"></label>
+        <label class="s">CA<input type="number" data-path="ac" value="${c.ac}"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="hpbar" aria-label="Pontos de vida"><i></i><em class="thp"></em><span></span></div>
+      <div class="grid3">
+        <label>PV atuais<input type="number" data-path="hp" value="${c.hp}"></label>
+        <label>PV máximos<input type="number" data-path="hpMax" value="${c.hpMax}"></label>
+        <label>Bônus de prof.<input type="number" data-path="prof" value="${c.prof}"></label>
+        <label>Mod. extra de iniciativa<input type="number" data-path="iniMod" value="${c.iniMod}"></label>
+        <label>PV temporários<input type="number" min="0" data-path="thp" value="${c.thp}"></label>
+      </div>
+    </section>
+
+    ${htmlResistencias("p" + c.id, c)}
+
+    <section>
+      <h2>Token no mapa</h2>
+      ${c.tokenId
+        ? `<p class="mute">A barra de vida e a CA aparecem no token vinculado.</p>
+           <div class="row"><button data-act="resync">Atualizar token</button>
+           <button data-act="desvincular">Desvincular</button></div>`
+        : `<p class="mute">Selecione um token no mapa e clique em vincular.</p>
+           <button data-act="vincular">Vincular ao token selecionado</button>`}
+    </section>
+
+    <section>
+      <h2>Atributos</h2>
+      <div class="tabela">
+        <div class="abil-h"><span></span><span>Valor</span><span></span><span>Teste</span><span>Prof.</span><span>Salvaguarda</span></div>
+        ${ATRIBUTOS.map(([k, nome]) => `
+        <div class="abil">
+          <span>${nome}</span>
+          <input class="score" type="number" data-path="abil.${k}" value="${c.abil[k]}" aria-label="Valor de ${nome}">
+          <span class="mod" data-mod="${k}"></span>
+          <button class="roll" data-act="teste:${k}" data-teste="${k}"></button>
+          <input type="checkbox" data-path="saves.${k}" ${c.saves[k] ? "checked" : ""} aria-label="Proficiente em salvaguarda de ${nome}">
+          <button class="roll" data-act="salv:${k}" data-salv="${k}"></button>
+        </div>`).join("")}
+      </div>
+    </section>
+
+    <section>
+      <h2>Perícias</h2>
+      <p class="mute peq">${(() => { const m = PERICIAS.filter((p) => nivelPericia(c, p[0])); return m.length
+        ? m.map((p) => esc(p[1]) + (nivelPericia(c, p[0]) === 2 ? " (esp.)" : "")).join(", ") : "Nenhuma perícia marcada."; })()}</p>
+      <button data-act="per-abrir">${PERICIAS.some((p) => nivelPericia(c, p[0])) ? "Editar perícias" : "Adicionar perícias"}</button>
+    </section>
+
+    <section>
+      <label>Modificador geral de salvaguardas<input type="number" data-path="saveMod" value="${inteiro(c.saveMod, 0)}"></label>
+      <p class="mute peq">Somado a todas as salvaguardas (por exemplo, bônus de um item ou magia).</p>
+    </section>
+
+    ${htmlAtaquesEdicao(c, "p" + c.id)}`;
+}
+
+function htmlAtaquesEdicao(c, ref) {
+  return `
+    <section>
+      <div class="top"><h2 style="margin:0">Ataques</h2><button data-act="novo-ataque">Novo ataque</button></div>
+      ${c.attacks.length ? "" : `<p class="mute">Nenhum ataque ainda.</p>`}
+      ${c.attacks.map((a, i) => `
+      <div class="atk" data-atk="${i}">
+        <div class="row">
+          <span class="alca" draggable="true" data-alca="${i}" title="Arrastar para mudar a ordem" aria-label="Arrastar ataque">⠿</span>
+          <label class="grow">Nome<input data-path="attacks.${i}.name" value="${esc(a.name)}" placeholder="Espada longa"></label>
+          ${a.area ? `<span class="mute peq" style="align-self:center">Efeito em área</span>` : `<label class="hit">Acerto<input type="number" data-path="attacks.${i}.hit" value="${inteiro(a.hit)}"></label>
+          ${alvoToggle(`data-path="attacks.${i}.target"`, a.target)}`}
+          <button class="x" data-act="del-ataque:${i}" aria-label="Remover ataque">✕</button>
+        </div>
+        ${a.damage.map((d, j) => `
+        <div class="dmg">
+          <input data-path="attacks.${i}.damage.${j}.dice" value="${esc(d.dice)}" placeholder="1d8+3" aria-label="Dados de dano">
+          <input list="tipos" data-path="attacks.${i}.damage.${j}.type" value="${esc(d.type)}" placeholder="Tipo" aria-label="Tipo de dano">
+          <button class="x" data-act="del-dano:${i}:${j}" aria-label="Remover dano">✕</button>
+        </div>`).join("")}
+        <div class="row center">
+          <button data-act="novo-dano:${i}">Novo tipo de dano</button>
+        </div>
+        <div class="resrow" style="margin-top:8px">
+          <span class="restit">Propriedades</span>
+          <div class="chips">
+            ${listaProps(a.props).map((k) => `<button class="chip" data-act="prop-abrir:${ref}:${i}" title="Editar propriedades">${esc(nomeProp(k))}</button>`).join("")}
+            <button class="chip add" data-act="prop-abrir:${ref}:${i}">+ Adicionar propriedade</button>
+          </div>
+        </div>
+      </div>`).join("")}
+    </section>`;
+}
+
+function marcarModo() {
+  document.querySelectorAll("[data-act^='modo:']").forEach((b) => {
+    const ativo = b.dataset.act === "modo:" + modo;
+    const trava = ativo && modoTravado && modo !== "normal";
+    b.classList.toggle("on", ativo && !trava);
+    b.classList.toggle("trava", trava);
+    b.setAttribute("aria-pressed", ativo ? "true" : "false");
+    b.title = trava ? "Travado: vale para todas as rolagens. Clique em outra opção para soltar." : "";
+  });
+}
+
+// Clicar de novo na opção já marcada trava; escolher outra opção solta.
+function definirModo(novo) {
+  if (novo === "normal") { modo = "normal"; modoTravado = false; }
+  else if (modo === novo) { modoTravado = true; }
+  else { modo = novo; modoTravado = false; }
+  marcarModo();
+}
+
+function atualizarDerivados() {
+  const c = atual();
+  if (!c) return;
+  const set = (sel, txt) => { const el = view.querySelector(sel); if (el) el.textContent = txt; };
+  for (const [k] of ATRIBUTOS) {
+    const m = modificador(c.abil[k]);
+    const salv = m + (c.saves[k] ? c.prof : 0) + inteiro(c.saveMod, 0);
+    set(`[data-mod="${k}"]`, sinal(m));
+    set(`[data-teste="${k}"]`, `Teste ${sinal(m)}`);
+    set(`[data-salv="${k}"]`, `Salv. ${sinal(salv)}`);
+  }
+  for (const p of PERICIAS) set(`[data-per="${p[0]}"]`, `${p[1]} ${sinal(bonusPericia(c, p))}`);
+  const razao = c.hpMax > 0 ? Math.max(0, Math.min(1, c.hp / c.hpMax)) : 0;
+  const barra = view.querySelector(".hpbar i");
+  if (barra) {
+    barra.style.width = razao * 100 + "%";
+    barra.style.background = razao > 0.5 ? "var(--ok)" : razao > 0.25 ? "var(--warn)" : "var(--bad)";
+  }
+  const temp = Math.max(0, inteiro(c.thp, 0));
+  const barraTemp = view.querySelector(".hpbar em.thp");
+  if (barraTemp) barraTemp.style.width = (c.hpMax > 0 ? Math.min(1, temp / c.hpMax) * 100 : 0) + "%";
+  set(".hpbar span", `${c.hp} / ${c.hpMax}${temp > 0 ? ` (+${temp} temp.)` : ""}`);
+  set("[data-ini-btn]", `Iniciativa ${sinal(modificador(c.abil.des) + inteiro(c.iniMod))}`);
+}
+
+// Aceita um número ("7") ou dados ("1d8+3"). Com dados, rola, mostra para a mesa e aplica.
+function aplicarVida(c, tipo) {
+  const campo = $("#valor");
+  const texto = campo.value.trim();
+  if (!texto) return;
+  let total;
+  if (/^\d+$/.test(texto)) {
+    total = parseInt(texto, 10);
+  } else {
+    const r = rolarExpressao(texto, false);
+    if (!r) { aviso(`"${texto}" não é válido. Use um número ou dados, como 1d8+3.`); return; }
+    total = Math.max(0, r.total);
+    enviar({
+      kind: "damage", label: tipo === "dano" ? "Dano recebido" : "Cura", char: c.name,
+      mode: "normal", faces: 20, d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false,
+      damage: [{ type: tipo === "dano" ? "dano recebido" : "cura", expr: texto, total, detail: r.detalhe }]
+    });
+  }
+  if (tipo === "dano") { descontarDano(c, total); aposMudancaVida(c); } // vida temporária absorve primeiro
+  else mudarVida(c, c.hp + total);
+  campo.value = "";
+}
+
+// Vida temporária: o valor escrito substitui a que já existia (não soma).
+function aplicarThp(c) {
+  const campo = $("#valor");
+  const texto = campo.value.trim();
+  if (!texto) return;
+  let total;
+  if (/^\d+$/.test(texto)) {
+    total = parseInt(texto, 10);
+  } else {
+    const r = rolarExpressao(texto, false);
+    if (!r) { aviso(`"${texto}" não é válido. Use um número ou dados, como 1d8+3.`); return; }
+    total = Math.max(0, r.total);
+    enviar({
+      kind: "damage", label: "Vida temporária", char: c.name,
+      mode: "normal", faces: 20, d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false,
+      damage: [{ type: "vida temporária", expr: texto, total, detail: r.detalhe }]
+    });
+  }
+  c.thp = total;
+  aposMudancaVida(c);
+  campo.value = "";
+}
+
+function mudarVida(c, valor) {
+  c.hp = Math.max(0, Math.min(c.hpMax, valor));
+  aposMudancaVida(c);
+}
+
+function aposMudancaVida(c) {
+  salvar();
+  const campo = view.querySelector('[data-path="hp"]');
+  if (campo) campo.value = c.hp;
+  const campoTemp = view.querySelector('[data-path="thp"]');
+  if (campoTemp) campoTemp.value = c.thp || 0;
+  atualizarDerivados();
+  agendarSync();
+}
+
+/* ---------- histórico ---------- */
+const chaveHist = () => "fichas-dnd:hist:" + salaId;
+function lerHist() {
+  try { return JSON.parse(localStorage.getItem(chaveHist()) || "[]"); } catch (e) { return []; }
+}
+
+function alvoHTML(r) {
+  if (!r.alvo) return "";
+  const t = r.alvo;
+  const nome = `<b>${esc(t.nome)}</b>`;
+  if (t.resultado === "cura") return `<div class="calc">Alvo ${nome}: <em class="g">${t.cura || 0} de vida curada</em></div>`;
+  if (t.resultado === "acertou" || t.resultado === "dano") {
+    let extra = t.cura > 0 ? `, ${t.cura} de vida curada` : "";
+    if (t.dano > 0) extra += `, ${t.dano} de dano descontado da vida${t.bruto > t.dano ? ` (${t.bruto} antes de resistências e imunidades)` : ""}`;
+    else if (t.bruto > 0) extra += `, mas todo o dano foi anulado por resistência ou imunidade`;
+    if (t.resultado === "dano") return `<div class="calc">Alvo ${nome}${extra.replace(/^, /, ": ")}</div>`;
+    return `<div class="calc">Alvo ${nome}: <em class="g">acertou</em>${r.crit ? ` com <em class="g">crítico</em>` : ""}${extra}</div>`;
+  }
+  if (t.resultado === "errou") return `<div class="calc">Alvo ${nome}: <em class="r">errou</em></div>`;
+  return `<div class="calc">Alvo ${nome} sem ficha: o dano não foi computado automaticamente.</div>`;
+}
+
+function contaHTML(r) {
+  let s = "";
+  if (r.oculto) {
+    if (r.d20) s += `<div class="calc">Resultado: <strong>${r.total}</strong>${r.kind === "attack" && r.crit ? ` <em class="g">crítico</em>` : ""}</div>`;
+    s += alvoHTML(r);
+    for (const d of r.damage || []) {
+      s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${r.kind === "attack" && r.crit ? ` <em class="g">crítico</em>` : ""}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""}</div>`;
+    }
+    return s;
+  }
+  if (r.d20) {
+    const faces = r.faces || 20;
+    const dados = r.d20.map((v, i) => (i === r.used ? `<b>${v}</b>` : `<s>${v}</s>`)).join(" / ");
+    const tag = r.mode === "adv" ? " com vantagem" : r.mode === "dis" ? " com desvantagem" : "";
+    const bonus = r.kind === "free" && !r.mod ? "" : ` ${sinal(r.mod)}`;
+    s += `<div class="calc">d${faces}${tag} [${dados}]${r.bencao ? ` + d4 [<b>${r.bencao}</b>]` : ""}${bonus} = <strong>${r.total}</strong>`;
+    if (r.kind === "attack" && r.crit) s += ` <em class="g">crítico</em>`;
+    if (r.kind === "attack" && r.fumble) s += ` <em class="r">falha crítica</em>`;
+    s += `</div>`;
+  }
+  s += alvoHTML(r);
+  for (const d of r.damage || []) {
+    s += `<div class="dl"><strong>${Math.max(0, d.total)}</strong> ${esc(d.type || "dano")}${r.kind === "attack" && r.crit ? ` <em class="g">crítico</em>` : ""}${d.efeito ? ` <em class="r">${esc(d.efeito)}</em>` : ""} <span class="mute">(${esc(d.detail || d.expr)})</span></div>`;
+  }
+  if (r.kind === "pool") s += `<div class="calc">Total: <strong>${r.total}</strong>${r.mod ? ` (mod. ${sinal(r.mod)})` : ""}</div>`;
+  return s;
+}
+
+const ICONE_DESFAZER = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>`;
+
+// Desfazer vale para ataques guiados que tiraram vida: o mestre pode sempre; o jogador, se o alvo for a ficha dele.
+const podeDesfazer = (r) => !!(r.alvo && r.alvo.desf && r.alvo.tokenId && !r.desfeito
+  && (souGM || personagens.some((p) => p.tokenId === r.alvo.tokenId)));
+
+async function pedirDesfazer(rollId) {
+  const r = lerHist().find((h) => h.id === rollId);
+  if (!r || !r.alvo || r.desfeito) return;
+  if (!podeDesfazer(r)) { aviso("Só o mestre ou o dono da ficha atingida pode desfazer."); return; }
+  try {
+    await OBR.broadcast.sendMessage(CANAL_DESFAZER,
+      { rollId, tokenId: r.alvo.tokenId, por: nomeJogador, publico: r.publico !== false }, { destination: "ALL" });
+  } catch (e) { aviso("Não consegui desfazer. Abra a extensão dentro de uma sala do Owlbear."); return; }
+  // Quem devolve a vida é o navegador do dono da ficha: se ele não responder, avisa.
+  setTimeout(() => {
+    const h = lerHist().find((x) => x.id === rollId);
+    if (h && !h.desfeito) aviso("Ninguém desfez o dano: o dono da ficha precisa estar com a extensão aberta na sala.");
+  }, 4000);
+}
+
+const horaRodada = (r) => `${r.rodada ? `Rodada ${r.rodada} · ` : ""}${new Date(r.t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+
+function itemHistorico(r) {
+  if (r.kind === "log") {
+    return `
+      <article class="h log">
+        <div class="who"><b>${esc(r.label)}</b><time>${horaRodada(r)}</time></div>
+        <div class="calc">${esc(r.texto)}</div>
+      </article>`;
+  }
+  return `
+      <article class="h${r.desfeito ? " desfeito" : ""}">
+        <div class="who"><b>${esc(r.char)}</b><span class="pl">${esc(r.player)}</span>
+          <time>${horaRodada(r)}</time>
+          ${podeDesfazer(r) ? `<button class="icone" data-act="desfazer:${esc(r.id)}" aria-label="Desfazer o dano deste ataque" title="Desfazer o dano deste ataque">${ICONE_DESFAZER}</button>` : ""}</div>
+        <div class="what">${esc(r.label)}</div>
+        ${contaHTML(r)}
+        ${(r.motivos || []).map((t) => `<div class="calc mute">${esc(t)}</div>`).join("")}
+        ${r.desfeito ? `<div class="calc"><em class="r">Dano desfeito por ${esc(r.desfeito.por)}</em></div>` : ""}
+      </article>`;
+}
+
+function renderHistorico() {
+  const lista = lerHist().slice().reverse();
+  view.innerHTML = `
+    <div class="top"><h2 style="margin:0">Histórico de rolagens</h2>
+      ${lista.length ? `<button data-act="limpar-hist">Limpar</button>` : ""}</div>
+    ${lista.length ? lista.map(itemHistorico).join("")
+    : `<div class="vazio">Nenhuma rolagem ainda.<br>Elas aparecem aqui assim que alguém rolar.</div>`}
+    ${lista.length ? `<p class="mute peq">O histórico fica salvo neste navegador e mostra as rolagens vistas enquanto a sala estava aberta.</p>` : ""}`;
+}
+
+window.addEventListener("storage", (e) => {
+  if (aba === "hist" && e.key === chaveHist()) renderHistorico();
+  const digitando = () => view.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+  // O fundo da extensão aplica o dano de ataques direcionados e grava aqui.
+  if (e.key === STORE) {
+    personagens = carregar();
+    atualizarBarraMin();
+    if (aba === "fichas" && abertoId) { if (digitando()) atualizarDerivados(); else renderFicha(); }
+    else if (aba === "fichas") renderLista();
+  }
+  if (e.key === chaveCombate()) {
+    combate = lerCombate();
+    if (aba === "cb" && !digitando()) renderCombate();
+  }
+});
+
+/* ---------- eventos ---------- */
+function definirCaminho(obj, caminho, valor) {
+  const partes = caminho.split(".");
+  let alvo = obj;
+  for (let i = 0; i < partes.length - 1; i++) alvo = alvo[partes[i]];
+  alvo[partes[partes.length - 1]] = valor;
+}
+
+view.addEventListener("input", (e) => {
+  if (e.target.id === "bestiarioBusca") {
+    bestiarioBusca = e.target.value;
+    bestiarioLimite = 40;
+    bestiarioDetalhe = null;
+    clearTimeout(timerBusca);
+    timerBusca = setTimeout(atualizarListaBestiario, 120);
+    return;
+  }
+  const caminho = e.target.dataset && e.target.dataset.path;
+  const instEd = aba === "cb" && instEditId ? instancia(instEditId) : null;
+  if (instEd) {
+    if (!caminho) return;
+    let v;
+    if (e.target.type === "checkbox") v = e.target.checked;
+    else if (e.target.type === "number") v = inteiro(e.target.value, 0);
+    else v = e.target.value;
+    definirCaminho(instEd, caminho, v);
+    if (caminho === "thp") instEd.thp = Math.max(0, instEd.thp);
+    if (caminho === "name") instRenomear = true;
+    salvarCombate();
+    agendarSyncInst(instEd);
+    return;
+  }
+  const bib = aba === "bib";
+  const c = bib ? monstroAtual() : atual();
+  if (!caminho || !c) return;
+  let valor;
+  if (e.target.type === "checkbox") valor = e.target.checked;
+  else if (e.target.type === "number") valor = inteiro(e.target.value, 0);
+  else valor = e.target.value;
+  definirCaminho(c, caminho, valor);
+  if (bib) { salvarMonstros(); return; }
+  salvar();
+  atualizarDerivados();
+  agendarSync();
+});
+
+let confirmaExcluir = null;
+
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "modal") { fecharModal(); return; } // clique fora da caixa
+  const aba_ = e.target.closest("[data-tab]");
+  if (aba_) { aba = aba_.dataset.tab; render(); return; }
+
+  const botao = e.target.closest("[data-act]");
+  if (!botao) return;
+  const [acao, a, b] = botao.dataset.act.split(":");
+  const c = atual();
+
+  switch (acao) {
+    case "novo": {
+      const p = novoPersonagem();
+      personagens.push(p); salvar(); abertoId = p.id; editando = true; renderFicha(); break;
+    }
+    case "abrir": abertoId = a; editando = false; renderFicha(); break;
+    case "voltar": abertoId = null; editando = false; renderLista(); break;
+    case "editar": editando = true; renderFicha(); break;
+    case "concluir": editando = false; renderFicha(); break;
+    case "modo": definirModo(a); break;
+    case "dano": if (c) aplicarVida(c, "dano"); break;
+    case "cura": if (c) aplicarVida(c, "cura"); break;
+    case "thp": if (c) aplicarThp(c); break;
+    case "res-abrir": abrirResistencias(a, b); break;
+    case "desfazer": pedirDesfazer(a); break;
+    case "multi-ok": confirmarMultiplo(); break;
+    case "prop-abrir": abrirPropriedades(a, b); break;
+    case "res-fechar": fecharModal(); break;
+    case "vincular": if (c) vincular(c); break;
+    case "desvincular": if (c) desvincular(c); break;
+    case "resync": if (c) sincronizarToken(c, true); break;
+    case "teste": if (c) rolarTeste(c, a); break;
+    case "per": if (c) rolarPericia(c, a); break;
+    case "per-abrir": if (c && editando) { modalPer = { id: c.id }; renderModal(); } break;
+    case "per-tog": alternarPericia(a, b); break;
+    case "salv": if (c) rolarSalvaguarda(c, a); break;
+    case "atacar": if (c) atacar(c, inteiro(a)); break;
+    case "so-dano": if (c) soDano(c, inteiro(a)); break;
+    case "dado": clicarDado(inteiro(a)); break;
+    case "dados-toggle": alternarDados(); break;
+    case "min-gaveta": minimizarGaveta(true); break;
+    case "min-restaurar": minimizarGaveta(false); break;
+    case "iniciativa": if (c) rolarIniciativa(c); break;
+    case "ini-rem": removerDaIniciativa(a); break;
+    case "ini-olho": alternarVisibilidade(a); break;
+    case "ini-prox": mudarTurno(1); break;
+    case "ini-ant": mudarTurno(-1); break;
+    case "ini-zerar": zerarRodadas(); break;
+    case "ini-limpar": limparIniciativa(); break;
+    case "resetar": if (c) { c.thp = 0; mudarVida(c, c.hpMax); } break;
+    case "pt-nova": case "pt-abrir": case "pt-ren": case "pt-sobe": case "pt-desce": case "pt-del": acaoPasta(acao, a); break;
+    case "exp": abrirModal("exportar", a); break;
+    case "imp": abrirModal("importar", a); break;
+    case "mdl-exportar": exportarSelecionados(); break;
+    case "mdl-baixar": baixarArquivo(); break;
+    case "mdl-copiar": copiarTexto(); break;
+    case "mdl-importar": executarImportacao(); break;
+    case "mdl-fechar": fecharModal(); break;
+    case "fm-abrir": abrirFicha(a, b); break;
+    case "fm-aba": selecionarFicha(a); break;
+    case "fm-fechar": fecharFicha(a); break;
+    case "fm-min": painelMinimizado = true; renderPainelFichas(); ajustarLarguraExtensao(); break;
+    case "fm-max": painelMinimizado = false; renderPainelFichas(); ajustarLarguraExtensao(); break;
+    case "bs-toggle":
+      bestiarioAberto = !bestiarioAberto;
+      localStorage.setItem("fichas-dnd:bestiario-aberto", bestiarioAberto ? "1" : "0");
+      renderBiblioteca(); break;
+    case "bs-ver": bestiarioDetalhe = bestiarioDetalhe === a ? null : a; atualizarListaBestiario(); break;
+    case "bs-add": adicionarDoBestiario(a); break;
+    case "bs-mais": bestiarioLimite += 40; atualizarListaBestiario(); break;
+    case "bs-recarregar": bestiarioEstado = "parado"; carregarBestiario(); break;
+    case "m-apagar":
+      if (confirmaMonstro === a) {
+        monstros = monstros.filter((x) => x.id !== a);
+        salvarMonstros(); confirmaMonstro = null; renderBiblioteca();
+      } else {
+        confirmaMonstro = a; renderBiblioteca();
+        setTimeout(() => { if (confirmaMonstro === a) { confirmaMonstro = null; if (aba === "bib" && !monstroAbertoId) renderBiblioteca(); } }, 4000);
+      }
+      break;
+    case "m-novo": {
+      const m = novoMonstro();
+      monstros.push(m); salvarMonstros(); monstroAbertoId = m.id; renderBiblioteca(); break;
+    }
+    case "m-abrir": monstroAbertoId = a; renderBiblioteca(); break;
+    case "m-voltar": monstroAbertoId = null; renderBiblioteca(); break;
+    case "m-prep": prepararMonstro(monstros.find((m) => m.id === a), botao); break;
+    case "m-token-lib": if (monstroAtual()) tokenDaBiblioteca(monstroAtual()); break;
+    case "m-token-sel": if (monstroAtual()) tokenSelecionado(monstroAtual()); break;
+    case "m-excluir": {
+      const m = monstroAtual();
+      if (!m) break;
+      if (confirmaExcluir === m.id) {
+        monstros = monstros.filter((x) => x.id !== m.id);
+        salvarMonstros(); monstroAbertoId = null; confirmaExcluir = null; renderBiblioteca();
+      } else {
+        confirmaExcluir = m.id;
+        botao.textContent = "Clique de novo para excluir";
+        setTimeout(() => { confirmaExcluir = null; if (botao.isConnected) botao.textContent = "Excluir monstro"; }, 4000);
+      }
+      break;
+    }
+    case "cb-ini": { const m = instancia(a); if (m) rolarIniciativaMonstro(m); break; }
+    case "cb-dano": case "cb-cura": {
+      const m = instancia(a);
+      if (m) aplicarVidaMonstro(m, acao === "cb-dano" ? "dano" : "cura");
+      break;
+    }
+    case "cb-editar": instEditId = a; renderCombate(); break;
+    case "cb-concluir": instEditId = null; renderCombate(); break;
+    case "cb-thp": { const m = instancia(a); if (m) aplicarThpMonstro(m); break; }
+    case "cb-atk": { const m = instancia(a); if (m) atacar(m, inteiro(b), m); break; }
+    case "cb-dmg": { const m = instancia(a); if (m) soDano(m, inteiro(b), m); break; }
+    case "cb-limpar": limparCombate(); break;
+    case "alvo-cancelar": cancelarAlvo(); break;
+    case "p-editar": abertoId = a; editando = true; renderFicha(); break;
+    case "p-apagar":
+      if (confirmaPers === a) { apagarPersonagem(a); confirmaPers = null; renderLista(); }
+      else {
+        confirmaPers = a; renderLista();
+        setTimeout(() => { if (confirmaPers === a) { confirmaPers = null; if (aba === "fichas" && !abertoId) renderLista(); } }, 4000);
+      }
+      break;
+    case "cb-ini-todos": rolarIniciativaTodos(); break;
+    case "novo-ataque": case "del-ataque": case "novo-dano": case "del-dano":
+      editarAtaques(acao, a, b); break;
+    case "excluir":
+      // Sem janela de confirmação (o Owlbear bloqueia): clicar duas vezes.
+      if (confirmaExcluir === c.id) {
+        limparBarra(c).catch(() => {}); removerAlvo(c.tokenId);
+        personagens = personagens.filter((p) => p.id !== c.id);
+        salvar(); abertoId = null; editando = false; confirmaExcluir = null; renderLista();
+      } else {
+        confirmaExcluir = c.id;
+        botao.textContent = "Clique de novo para excluir";
+        setTimeout(() => { confirmaExcluir = null; if (botao.isConnected) botao.textContent = "Excluir personagem"; }, 4000);
+      }
+      break;
+    case "limpar-hist":
+      localStorage.removeItem(chaveHist()); renderHistorico(); break;
+  }
+});
+
+/* ---------- iniciativa ---------- */
+let souGM = false;
+let meuId = null;
+let cenaPronta = false;
+let itensIni = [];
+let turno = { round: 0, activeId: null };
+let desligarCena = [];
+let iniPendente = false;
+let confirmaLimpar = false;
+
+const lerTurno = (meta) => {
+  const t = meta && meta[TURNO_KEY];
+  return t ? { round: inteiro(t.round), activeId: t.activeId || null } : { round: 0, activeId: null };
+};
+
+// Nome mostrado: o texto (rótulo) do token; se estiver vazio, o nome do token.
+function textoDoToken(item) {
+  const t = item.text;
+  if (!t) return "";
+  if (t.plainText && t.plainText.trim()) return t.plainText.trim();
+  if (Array.isArray(t.richText)) {
+    return t.richText.map((p) => (p.children || []).map((c) => c.text || "").join("")).join(" ").trim();
+  }
+  return "";
+}
+const nomeExibido = (item) => textoDoToken(item) || item.name || "Sem nome";
+
+// A lista é montada a partir dos tokens que têm iniciativa. Token invisível não
+// aparece para jogadores: só o mestre vê, e pode revelar.
+function listaOrdenada() {
+  return itensIni
+    .filter((i) => souGM || i.visible !== false)
+    .map((i) => ({
+      id: i.id,
+      nome: nomeExibido(i),
+      img: i.image && i.image.url,
+      valor: inteiro(i.metadata[INIT_KEY].valor, 0),
+      t: i.metadata[INIT_KEY].t || 0,
+      oculto: i.visible === false,
+      meu: i.createdUserId === meuId
+    }))
+    .sort((a, b) => b.valor - a.valor || a.t - b.t);
+}
+
+// Faixa resumida no topo: só aparece com combate ativo, em qualquer aba.
+let ultimoHtmlFaixa = "";
+function renderFaixa() {
+  const el = $("#faixaIni");
+  if (!el) return;
+  const lista = cenaPronta && turno.round > 0 ? listaOrdenada() : [];
+  if (!lista.length) { el.hidden = true; ultimoHtmlFaixa = ""; return; }
+  const html = `
+    <span class="rodada-mini">R${turno.round}</span>
+    <div class="itens">${lista.map((e) => `
+      <span class="fi ${e.id === turno.activeId ? "vez" : ""}" title="${esc(e.nome)}${e.id === turno.activeId ? " (vez atual)" : ""}" aria-label="${esc(e.nome)}${e.id === turno.activeId ? ", vez atual" : ""}">
+        ${e.img && !leve ? `<img src="${esc(e.img)}" alt="">` : esc(e.nome.slice(0, 1).toUpperCase())}</span>`).join("")}</div>
+    ${souGM ? `<button class="icone" data-act="ini-prox" aria-label="Passar o turno" title="Passar o turno">${ICONE_PROX}</button>` : ""}`;
+  el.hidden = false;
+  if (html === ultimoHtmlFaixa) return;
+  ultimoHtmlFaixa = html;
+  el.innerHTML = html;
+  const itens = el.querySelector(".itens");
+  const vez = el.querySelector(".vez");
+  if (itens && vez) itens.scrollLeft = vez.offsetLeft - itens.clientWidth / 2 + vez.clientWidth / 2;
+}
+
+function atualizarIniciativa(forcar) {
+  renderFaixa();
+  renderIniciativa(!!forcar);
+}
+
+let ultimoHtmlIni = "";
+function renderIniciativa(forcar) {
+  if (aba !== "ini") return;
+  const foco = document.activeElement;
+  // Não refaz a tela enquanto alguém digita num campo, para não perder o cursor.
+  if (!forcar && foco && view.contains(foco) && foco.tagName === "INPUT") { iniPendente = true; return; }
+  iniPendente = false;
+
+  if (!cenaPronta) {
+    view.innerHTML = `<div class="vazio">Abra uma cena para usar a iniciativa.</div>`;
+    ultimoHtmlIni = "";
+    return;
+  }
+  const lista = listaOrdenada();
+  const rodada = turno.round > 0 ? `Rodada ${turno.round}` : "Combate não iniciado";
+  const html = `
+    <div class="top">
+      <div><h2 style="margin:0">Iniciativa</h2><div class="rodada">${rodada}</div></div>
+      ${souGM ? `<div class="row center">
+        <button data-act="ini-ant" aria-label="Turno anterior">‹</button>
+        <button class="primary" data-act="ini-prox">Próximo turno</button></div>` : ""}
+    </div>
+    ${souGM ? `<div class="row center" style="margin-bottom:12px">
+      <button data-act="ini-zerar">Zerar rodadas</button>
+      <button class="danger" data-act="ini-limpar">${confirmaLimpar ? "Clique de novo para limpar" : "Limpar lista"}</button>
+    </div>` : ""}
+    ${lista.length ? lista.map((e) => {
+      const pode = souGM || e.meu;
+      return `
+      <div class="ini ${e.id === turno.activeId ? "ativa" : ""} ${e.oculto ? "oculto" : ""}">
+        <button class="tok" data-act="ini-rem:${e.id}" ${pode ? "" : "disabled"}
+          title="Remover da iniciativa" aria-label="Remover ${esc(e.nome)} da iniciativa">
+          ${e.img && !leve ? `<img src="${esc(e.img)}" alt="">` : `<span>${esc(e.nome.slice(0, 1).toUpperCase())}</span>`}</button>
+        <div class="nm"><b>${esc(e.nome)}</b>${e.oculto ? `<span class="tag">Oculto para os jogadores</span>` : ""}</div>
+        <input class="val" type="number" data-ini="${e.id}" value="${e.valor}" ${pode ? "" : "disabled"}
+          aria-label="Iniciativa de ${esc(e.nome)}">
+        ${souGM ? `<button data-act="ini-olho:${e.id}">${e.oculto ? "Revelar" : "Ocultar"}</button>` : ""}
+      </div>`;
+    }).join("")
+    : `<div class="vazio">Ninguém na iniciativa ainda.<br>Clique com o botão direito em um token e escolha
+       "Adicionar à iniciativa", ou role a iniciativa pela ficha.</div>`}`;
+  if (!forcar && html === ultimoHtmlIni) return;
+  ultimoHtmlIni = html;
+  view.innerHTML = html;
+}
+
+async function alterarTokens(ids, fn) {
+  try {
+    await OBR.scene.items.updateItems(ids, fn);
+  } catch (e) {
+    aviso("Não consegui alterar a iniciativa: " + (e.message || e));
+  }
+}
+
+const setValorIniciativa = (id, valor) => alterarTokens([id], (its) => {
+  if (its[0]) its[0].metadata[INIT_KEY] = { ...its[0].metadata[INIT_KEY], valor };
+});
+const removerDaIniciativa = (id) => alterarTokens([id], (its) => {
+  if (its[0]) delete its[0].metadata[INIT_KEY];
+});
+const alternarVisibilidade = (id) => alterarTokens([id], (its) => {
+  if (its[0]) its[0].visible = !its[0].visible;
+});
+
+async function gravarTurno(round, activeId) {
+  // Atualiza a tela primeiro (sem esperar a cena), para o turno responder na hora
+  // e cliques seguidos partirem do turno certo.
+  const anterior = turno;
+  turno = { round, activeId };
+  atualizarIniciativa(false);
+  try {
+    await OBR.scene.setMetadata({ [TURNO_KEY]: { round, activeId } });
+  } catch (e) {
+    turno = anterior;
+    atualizarIniciativa(false);
+    aviso("Só o mestre pode mudar o turno.");
+  }
+}
+
+function mudarTurno(direcao) {
+  const lista = listaOrdenada();
+  if (!lista.length) { aviso("A iniciativa está vazia."); return; }
+  let { round, activeId } = turno;
+  let idx = lista.findIndex((e) => e.id === activeId);
+  if (direcao > 0) {
+    if (round === 0 || idx < 0) { round = Math.max(round, 1); idx = 0; }
+    else if (idx + 1 >= lista.length) { round += 1; idx = 0; }
+    else idx += 1;
+  } else {
+    if (round === 0 || idx < 0) return;
+    if (idx === 0) { if (round > 1) { round -= 1; idx = lista.length - 1; } }
+    else idx -= 1;
+  }
+  gravarTurno(round, lista[idx].id);
+}
+
+const zerarRodadas = () => gravarTurno(0, null);
+
+function limparIniciativa() {
+  if (!confirmaLimpar) {
+    confirmaLimpar = true;
+    renderIniciativa(true);
+    setTimeout(() => { confirmaLimpar = false; renderIniciativa(true); }, 4000);
+    return;
+  }
+  confirmaLimpar = false;
+  alterarTokens(itensIni.map((i) => i.id), (its) => its.forEach((i) => delete i.metadata[INIT_KEY]));
+  gravarTurno(0, null);
+}
+
+// Botão da ficha: rola Destreza + modificador, põe o token na lista com o valor.
+async function rolarIniciativa(c) {
+  const bonus = modificador(c.abil.des) + inteiro(c.iniMod);
+  const rolagem = rolagemD20(c, "check", "Iniciativa", bonus);
+  enviar(rolagem);
+  if (!c.tokenId) {
+    aviso("Rolei a iniciativa, mas esta ficha não tem token. Vincule um token em \"Editar ficha\" para entrar na lista.");
+    return;
+  }
+  await alterarTokens([c.tokenId], (its) => {
+    const it = its[0];
+    if (!it) return;
+    const antes = it.metadata[INIT_KEY];
+    it.metadata[INIT_KEY] = { valor: rolagem.total, t: antes ? antes.t : Date.now() };
+  });
+}
+
+view.addEventListener("change", (e) => {
+  if (e.target.dataset && e.target.dataset.cfg) { mudarConfig(e.target); return; }
+  const cg = e.target.dataset && e.target.dataset.cbglobal;
+  if (cg) { definirOpcaoCombate(cg, e.target.checked); return; }
+  const al = e.target.dataset && e.target.dataset.alvo;
+  if (al !== undefined) {
+    const partes = al.split(":");
+    if (partes.length === 2) {
+      const m = instancia(partes[0]);
+      const ataque = m && m.attacks[inteiro(partes[1])];
+      if (ataque) { ataque.target = e.target.checked; salvarCombate(); }
+    } else {
+      const c = atual();
+      const ataque = c && c.attacks[inteiro(al)];
+      if (ataque) { ataque.target = e.target.checked; salvar(); }
+    }
+    return;
+  }
+  const cb = e.target.dataset && e.target.dataset.cb;
+  if (cb) {
+    const [campo, iid] = cb.split(":");
+    const m = instancia(iid);
+    if (!m) return;
+    if (campo === "vida") { m.revelarVida = e.target.checked; salvarCombate(); sincronizarMonstro(m, true); }
+    else { m.revelarRolagens = e.target.checked; salvarCombate(); }
+    return;
+  }
+  const id = e.target.dataset && e.target.dataset.ini;
+  if (!id) return;
+  setValorIniciativa(id, inteiro(e.target.value, 0));
+  e.target.blur();
+});
+view.addEventListener("focusout", () => {
+  setTimeout(() => { if (iniPendente) renderIniciativa(true); }, 0);
+});
+
+async function ligarCena() {
+  cenaPronta = true;
+  desligarCena.forEach((f) => f());
+  desligarCena = [];
+  try {
+    itensIni = await OBR.scene.items.getItems((i) => i.metadata[INIT_KEY] !== undefined);
+    const presentes = await OBR.scene.items.getItems((i) => combate.some((m) => m.tokenId === i.id));
+    tokensVistos = new Set(presentes.map((i) => i.id));
+    turno = lerTurno(await OBR.scene.getMetadata());
+  } catch (e) { /* cena ainda carregando */ }
+  desligarCena.push(OBR.scene.items.onChange((items) => {
+    itensIni = items.filter((i) => i.metadata[INIT_KEY] !== undefined);
+    removerMonstrosApagados(items);
+    atualizarIniciativa(false);
+  }));
+  desligarCena.push(OBR.scene.onMetadataChange((meta) => {
+    turno = lerTurno(meta);
+    atualizarIniciativa(false);
+  }));
+  atualizarIniciativa(false);
+  // Garante que a CA de fichas já vinculadas esteja publicada nos tokens (usada pelos ataques direcionados).
+  try {
+    personagens.filter((c) => c.tokenId).forEach((c) => sincronizarToken(c, false));
+    combate.forEach((m) => sincronizarMonstro(m, false));
+  } catch (e) { /* sem fichas */ }
+}
+
+/* ---------- biblioteca de monstros e monstros em combate (só mestre) ---------- */
+let monstros = carregarMonstros();
+let monstroAbertoId = null;
+let combate = []; // monstros preparados (instâncias), guardados por sala
+let instEditId = null;    // instância em edição na aba Combate (só ela muda, não a biblioteca)
+let confirmaCombate = false;
+
+function novoMonstro() {
+  return { id: uid(), name: "Novo monstro", ac: 10, hpMax: 10, iniMod: 0, resist: [], imune: [], attacks: [], token: null };
+}
+function normalizarMonstro(m) {
+  return {
+    ...novoMonstro(), ...m,
+    resist: listaTipos(m.resist), imune: listaTipos(m.imune),
+    attacks: (m.attacks || []).map((a) => ({ name: "", hit: 0, target: false, ...a, damage: a.damage || [], props: listaProps(a.props) }))
+  };
+}
+function carregarMonstros() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(MON_STORE) || "[]");
+    return Array.isArray(lista) ? lista.map(normalizarMonstro) : [];
+  } catch (e) { return []; }
+}
+const salvarMonstros = () => localStorage.setItem(MON_STORE, JSON.stringify(monstros));
+const monstroAtual = () => monstros.find((m) => m.id === monstroAbertoId);
+
+const chaveCombate = () => "fichas-dnd:combate:" + salaId;
+function lerCombate() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(chaveCombate()) || "[]");
+    return Array.isArray(lista) ? lista : [];
+  } catch (e) { return []; }
+}
+const salvarCombate = () => localStorage.setItem(chaveCombate(), JSON.stringify(combate));
+const instancia = (iid) => combate.find((m) => m.iid === iid);
+
+function atualizarNav() {
+  const info = $("#versao");
+  if (info) info.textContent = `${VERSAO}, ${souGM ? "Mestre" : "Jogador"}`;
+  document.querySelectorAll("nav [data-gm]").forEach((b) => { b.hidden = !souGM; });
+  if (!souGM && (aba === "bib" || aba === "cb")) aba = "fichas";
+}
+
+// Adicionar/remover ataques e danos, tanto nas fichas quanto nos monstros.
+function editarAtaques(acao, a, b) {
+  const bib = aba === "bib";
+  const inst = aba === "cb" && instEditId ? instancia(instEditId) : null;
+  const alvo = bib ? monstroAtual() : inst || atual();
+  if (!alvo) return;
+  if (acao === "novo-ataque") alvo.attacks.push({ name: "", hit: 0, target: false, damage: [{ dice: "1d8", type: "" }] });
+  if (acao === "del-ataque") alvo.attacks.splice(inteiro(a), 1);
+  if (acao === "novo-dano") alvo.attacks[inteiro(a)].damage.push({ dice: "1d6", type: "" });
+  if (acao === "del-dano") alvo.attacks[inteiro(a)].damage.splice(inteiro(b), 1);
+  if (bib) { salvarMonstros(); renderBiblioteca(); }
+  else if (inst) { salvarCombate(); renderCombate(); }
+  else { salvar(); renderFicha(); }
+}
+
+/* --- biblioteca --- */
+const CHAVE_PASTAS = "fichas-dnd:pastas";
+let pastas = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_PASTAS) || "[]"); } catch (e) { return []; } })();
+let pastaEditando = null, pastaApagar = null;
+const salvarPastas = () => localStorage.setItem(CHAVE_PASTAS, JSON.stringify(pastas));
+const htmlCards = (lista) => lista.length ? `<div class="cards">${lista.map((m) => `
+      <div class="mcard" draggable="true" data-mid="${m.id}" style="cursor:grab">
+        ${m.token ? `<img class="miniatura" draggable="false" src="${esc(m.token.image.url)}" alt="">` : `<div class="miniatura">?</div>`}
+        <div class="info"><b>${esc(m.name)}</b>
+          <span class="mute peq">PV ${m.hpMax}, CA ${m.ac}, Inic. ${sinal(inteiro(m.iniMod))}</span></div>
+        <div class="bt">
+          <button class="icone" data-act="fm-abrir:lib:${m.id}" aria-label="Ver ficha completa de ${esc(m.name)}" title="Ver ficha completa">${ICONE_FICHA}</button>
+          <button class="icone" data-act="m-abrir:${m.id}" aria-label="Editar ${esc(m.name)}" title="Editar monstro">${ICONE_LAPIS}</button>
+          <button class="primary" data-act="m-prep:${m.id}">Preparar</button>
+          <button class="icone ${confirmaMonstro === m.id ? "perigo" : ""}" data-act="m-apagar:${m.id}"
+            aria-label="Apagar ${esc(m.name)}" title="${confirmaMonstro === m.id ? "Clique de novo para apagar" : "Apagar monstro"}">${ICONE_LIXO}</button>
+        </div>
+      </div>`).join("")}</div>` : "";
+function htmlPasta(p) {
+  const dentro = monstros.filter((m) => m.pasta === p.id);
+  const bt = (acao, rotulo, titulo) => `<button class="icone" data-act="${acao}:${p.id}" title="${titulo}" aria-label="${titulo}">${rotulo}</button>`;
+  return `<section class="bestiario" data-solta="${p.id}">
+    <div class="row center" style="gap:4px">
+      ${pastaEditando === p.id ? `<input data-pnome="${p.id}" value="${esc(p.nome)}" aria-label="Nome da pasta" style="flex:1">`
+      : `<button class="bestiario-cab" style="flex:1" data-act="pt-abrir:${p.id}" aria-expanded="${!!p.aberta}"><span>${esc(p.nome)} (${dentro.length})</span><span>${p.aberta ? "▾" : "▸"}</span></button>`}
+      ${bt("pt-sobe", "↑", "Mover para cima")}${bt("pt-desce", "↓", "Mover para baixo")}${bt("pt-ren", ICONE_LAPIS, "Renomear")}
+      ${bt("pt-del", ICONE_LIXO, "Excluir pasta")}
+    </div>
+    ${p.aberta ? `<div class="bestiario-corpo">${htmlCards(dentro) || `<p class="mute peq">Pasta vazia.</p>`}</div>` : ""}
+  </section>`;
+}
+function escolher(texto, opcoes) {
+  return new Promise((resolve) => {
+    const el = document.createElement("div");
+    el.style.cssText = "position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#000a;padding:16px";
+    el.innerHTML = `<div class="inst" role="dialog" aria-modal="true"><p>${texto}</p>
+      <div class="row">${opcoes.map(([v, r]) => `<button data-r="${v}">${r}</button>`).join("")}</div></div>`;
+    el.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-r]");
+      if (b) { el.remove(); resolve(b.dataset.r); }
+    });
+    document.body.appendChild(el);
+  });
+}
+async function apagarPasta(id) {
+  const p = pastas.find((x) => x.id === id);
+  if (!p) return;
+  const dentro = monstros.filter((m) => m.pasta === id);
+  let r = "nao";
+  if (dentro.length) r = await escolher(`Excluir a pasta <b>${esc(p.nome)}</b>. Apagar também os ${dentro.length} monstros que estão dentro dela?`,
+    [["sim", "Sim, apagar"], ["nao", "Não, manter"], ["cancelar", "Cancelar"]]);
+  if (r === "cancelar") return;
+  if (r === "sim") monstros = monstros.filter((m) => m.pasta !== id);
+  else for (const m of monstros) if (m.pasta === id) delete m.pasta;
+  pastas = pastas.filter((x) => x.id !== id);
+  salvarMonstros(); salvarPastas(); renderBiblioteca();
+}
+function acaoPasta(acao, id) {
+  const i = pastas.findIndex((p) => p.id === id);
+  if (acao === "pt-nova") { pastaEditando = uid(); pastas.push({ id: pastaEditando, nome: "Nova pasta" }); }
+  else if (i < 0) return;
+  else if (acao === "pt-abrir") pastas[i].aberta = !pastas[i].aberta;
+  else if (acao === "pt-ren") pastaEditando = id;
+  else if (acao === "pt-sobe" && i > 0) pastas.splice(i - 1, 0, ...pastas.splice(i, 1));
+  else if (acao === "pt-desce" && i < pastas.length - 1) pastas.splice(i + 1, 0, ...pastas.splice(i, 1));
+  else if (acao === "pt-del") { apagarPasta(id); return; }
+  pastaApagar = null;
+  salvarPastas();
+  renderBiblioteca();
+  const campo = view.querySelector("[data-pnome]");
+  if (campo) campo.select();
+}
+view.addEventListener("focusout", (e) => {
+  const p = pastas.find((x) => x.id === (e.target.dataset && e.target.dataset.pnome));
+  if (!p || pastaEditando !== p.id) return;
+  p.nome = e.target.value.trim().slice(0, 60) || p.nome;
+  pastaEditando = null;
+  salvarPastas();
+  setTimeout(renderBiblioteca);
+});
+view.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset.pnome) e.target.blur(); });
+// Arrastar ataques para mudar a ordem (na ficha, no monstro da biblioteca e no monstro em edição).
+let atkArrasto = null;
+const lugarAtk = (e) => {
+  const c = e.target.closest && e.target.closest("[data-atk]");
+  if (!c || Number(c.dataset.atk) === atkArrasto) return null;
+  const r = c.getBoundingClientRect();
+  return { card: c, para: Number(c.dataset.atk), depois: e.clientY > r.top + r.height / 2 };
+};
+const limparAtk = () => view.querySelectorAll(".atk-ant, .atk-dep").forEach((x) => x.classList.remove("atk-ant", "atk-dep"));
+view.addEventListener("dragstart", (e) => {
+  const alca = e.target.closest && e.target.closest("[data-alca]");
+  const card = e.target.closest && e.target.closest("[data-atk]");
+  if (!card || (!alca && !card.classList.contains("vatk"))) return;
+  atkArrasto = Number(card.dataset.atk);
+  e.dataTransfer.setData("text/plain", "ataque");
+  e.dataTransfer.effectAllowed = "move";
+  if (alca) e.dataTransfer.setDragImage(card, 12, 12);
+});
+view.addEventListener("dragover", (e) => {
+  if (atkArrasto === null) return;
+  limparAtk();
+  const l = lugarAtk(e);
+  if (!l) return;
+  e.preventDefault();
+  l.card.classList.add(l.depois ? "atk-dep" : "atk-ant");
+});
+view.addEventListener("drop", (e) => {
+  const l = atkArrasto === null ? null : lugarAtk(e);
+  const de = atkArrasto;
+  atkArrasto = null;
+  limparAtk();
+  if (!l) return;
+  e.preventDefault();
+  const bib = aba === "bib";
+  const inst = aba === "cb" && instEditId ? instancia(instEditId) : null;
+  const alvo = bib ? monstroAtual() : inst || atual();
+  if (!alvo || !alvo.attacks[de]) return;
+  const [mov] = alvo.attacks.splice(de, 1);
+  alvo.attacks.splice(l.para + (l.depois ? 1 : 0) - (de < l.para ? 1 : 0), 0, mov);
+  if (bib) { salvarMonstros(); renderBiblioteca(); }
+  else if (inst) { salvarCombate(); renderCombate(); }
+  else { salvar(); renderFicha(); }
+});
+document.addEventListener("dragend", () => { atkArrasto = null; limparAtk(); });
+
+// Arrastar e soltar: o monstro vai para a pasta onde for solto.
+let arrastando = null;
+const zona = (e) => arrastando && e.target.closest && e.target.closest("[data-solta]");
+const limparZonas = () => view.querySelectorAll(".alvo, .ant, .dep").forEach((z) => z.classList.remove("alvo"));
+view.addEventListener("dragstart", (e) => {
+  const card = e.target.closest && e.target.closest("[data-mid]");
+  if (!card) return;
+  arrastando = card.dataset.mid;
+  e.dataTransfer.setData("text/plain", arrastando);
+  e.dataTransfer.effectAllowed = "move";
+  // Adiado: mexer na página durante o dragstart cancela o arraste em alguns navegadores.
+  setTimeout(() => { if (arrastando && card.closest("[data-solta]")) view.classList.add("tirando"); });
+});
+const lugar = (e) => {
+  const c = e.target.closest && e.target.closest("[data-mid]");
+  if (!c || c.dataset.mid === arrastando) return null;
+  const r = c.getBoundingClientRect();
+  return { card: c, depois: e.clientY > r.top + r.height / 2 };
+};
+view.addEventListener("dragover", (e) => {
+  // Rola a lista quando o arraste chega perto das bordas.
+  const r = view.getBoundingClientRect();
+  if (arrastando && e.clientY < r.top + 40) view.scrollTop -= 12;
+  if (arrastando && e.clientY > r.bottom - 40) view.scrollTop += 12;
+  const z = zona(e);
+  limparZonas();
+  if (!z) return;
+  e.preventDefault();
+  const l = lugar(e);
+  if (l) l.card.classList.add(l.depois ? "dep" : "ant"); else z.classList.add("alvo");
+});
+view.addEventListener("drop", (e) => {
+  const z = zona(e);
+  if (!z) return;
+  e.preventDefault();
+  const l = lugar(e);
+  const m = monstros.find((x) => x.id === arrastando);
+  arrastando = null;
+  view.classList.remove("tirando");
+  if (!m) return;
+  monstros.splice(monstros.indexOf(m), 1);
+  const alvo = l && monstros.find((x) => x.id === l.card.dataset.mid);
+  if (alvo) {
+    m.pasta = alvo.pasta || "";
+    monstros.splice(monstros.indexOf(alvo) + (l.depois ? 1 : 0), 0, m);
+  } else {
+    m.pasta = z.dataset.solta;
+    monstros.push(m);
+  }
+  salvarMonstros();
+  renderBiblioteca();
+});
+document.addEventListener("dragend", () => { arrastando = null; view.classList.remove("tirando"); limparZonas(); });
+
+function htmlBiblioteca() {
+  return `
+    <div class="top"><h2 style="margin:0">Biblioteca de monstros</h2>
+      <button class="primary" data-act="m-novo">Novo monstro</button></div>
+    <div class="row center" style="margin-bottom:10px">
+      <button data-act="exp:monstros">Exportar</button><button data-act="imp:monstros">Importar</button><button data-act="pt-nova">Nova pasta</button></div>
+    <div class="solta-fora" data-solta="">Solte aqui para tirar da pasta</div>
+    ${monstros.length || pastas.length ? `<div data-solta="">${htmlCards(monstros.filter((m) => !pastas.some((p) => p.id === m.pasta)))}</div>`
+    : `<div class="vazio">Nenhum monstro ainda.<br>Crie o primeiro ou adicione um do bestiário abaixo.</div>`}
+    ${pastas.map(htmlPasta).join("")}
+    ${htmlBestiario()}`;
+}
+
+function htmlMonstroEdicao(m) {
+  return `
+    <div class="topo">
+      <button class="ghost" data-act="m-voltar">‹ Biblioteca</button>
+      <button class="primary" data-act="m-voltar">Concluir edição</button>
+    </div>
+    <section>
+      <div class="row">
+        <label class="grow">Nome<input data-path="name" value="${esc(m.name)}"></label>
+        <label class="s">CA<input type="number" data-path="ac" value="${m.ac}"></label>
+      </div>
+      <div class="grid3">
+        <label>Vida máxima<input type="number" data-path="hpMax" value="${m.hpMax}"></label>
+        <label>Iniciativa (mod.)<input type="number" data-path="iniMod" value="${m.iniMod}"></label>
+      </div>
+    </section>
+    ${htmlResistencias("l" + m.id, m)}
+    <section>
+      <h2>Token</h2>
+      ${m.token
+        ? `<div class="row center" style="margin-bottom:8px"><img class="miniatura" src="${esc(m.token.image.url)}" alt="">
+           <span>${esc(m.token.nome || "Token da biblioteca")}</span></div>`
+        : `<p class="mute">Nenhum token associado.</p>`}
+      <p class="mute peq">O token vem da sua biblioteca do Owlbear. Mesmo que você apague o token do mapa, ele continua associado a esta ficha.</p>
+      <div class="row">
+        <button data-act="m-token-lib">Escolher da biblioteca</button>
+        <button data-act="m-token-sel">Usar token selecionado</button>
+      </div>
+    </section>
+    ${htmlAtaquesEdicao(m, "l" + m.id)}
+    <section><button class="danger" data-act="m-excluir">Excluir monstro</button></section>`;
+}
+
+function renderBiblioteca() {
+  if (aba !== "bib") return;
+  if (!souGM) { view.innerHTML = `<div class="vazio">Esta aba é só para o mestre.</div>`; return; }
+  const rolagem = view.scrollTop;
+  const m = monstroAtual();
+  view.innerHTML = m ? htmlMonstroEdicao(m) : htmlBiblioteca();
+  view.scrollTop = rolagem;
+  if (!m && bestiarioAberto && !bestiario && bestiarioEstado === "parado") carregarBestiario();
+}
+
+const copiaToken = (image, grid, nome) => {
+  const g = grid || { dpi: 150, offset: { x: image.width / 2, y: image.height / 2 } };
+  return {
+    image: { width: image.width, height: image.height, mime: image.mime, url: image.url },
+    grid: { dpi: g.dpi, offset: { x: g.offset.x, y: g.offset.y } },
+    nome: nome || ""
+  };
+};
+
+async function tokenDaBiblioteca(m) {
+  try {
+    const baixados = await OBR.assets.downloadImages(false);
+    if (!baixados || !baixados.length) return;
+    const d = baixados[0];
+    m.token = copiaToken(d.image, d.grid, d.name);
+    salvarMonstros();
+    renderBiblioteca();
+  } catch (e) {
+    aviso("Não consegui abrir sua biblioteca de tokens: " + (e.message || e));
+  }
+}
+
+async function tokenSelecionado(m) {
+  try {
+    const sel = await OBR.player.getSelection();
+    if (!sel || sel.length !== 1) { aviso("Selecione exatamente um token no mapa."); return; }
+    const [item] = await OBR.scene.items.getItems(sel);
+    if (!item || item.type !== "IMAGE") { aviso("Selecione um token de imagem."); return; }
+    m.token = copiaToken(item.image, item.grid, item.name);
+    salvarMonstros();
+    renderBiblioteca();
+  } catch (e) {
+    aviso("Não deu para usar o token selecionado: " + (e.message || e));
+  }
+}
+
+// Prepara o monstro: rola a iniciativa e cria um token invisível no meio da tela.
+async function prepararMonstro(m, botao) {
+  if (!m) return;
+  if (!m.token) { aviso("Associe um token a este monstro antes de preparar."); return; }
+  try {
+    if (!(await OBR.scene.isReady())) { aviso("Abra uma cena primeiro."); return; }
+    const iid = uid();
+    const nome = await nomeParaNovoMonstro(m.name);
+    const inst = {
+      iid, monsterId: m.id, bestiarioId: m.bestiarioId || null, name: nome, ac: m.ac, hp: m.hpMax, hpMax: m.hpMax,
+      thp: 0, resist: listaTipos(m.resist), imune: listaTipos(m.imune),
+      iniMod: inteiro(m.iniMod), attacks: JSON.parse(JSON.stringify(m.attacks)),
+      tokenId: null, revelarVida: combateOpc.vida, revelarRolagens: combateOpc.rolagens
+    };
+    const rolagem = combateOpc.autoIni ? rolagemD20(inst, "check", "Iniciativa", inst.iniMod) : null;
+
+    const largura = await OBR.viewport.getWidth();
+    const altura = await OBR.viewport.getHeight();
+    const centro = await OBR.viewport.inverseTransformPoint({ x: largura / 2, y: altura / 2 });
+    const token = buildImage(m.token.image, m.token.grid)
+      .position(centro).layer("CHARACTER").name(nome).visible(false)
+      .metadata({ [INIT_KEY]: { valor: rolagem ? rolagem.total : 0, t: Date.now() }, [MON_KEY]: { iid } })
+      .build();
+    await OBR.scene.items.addItems([token]);
+    // O nome vai no texto (rótulo) do token, que é o que aparece na iniciativa.
+    await OBR.scene.items.updateItems([token.id], (its) => {
+      const it = its[0];
+      if (!it || !it.text) return;
+      it.text.plainText = nome;
+      if (Array.isArray(it.text.richText)) it.text.richText = [{ type: "paragraph", children: [{ text: nome }] }];
+    });
+
+    inst.tokenId = token.id;
+    combate.push(inst);
+    salvarCombate();
+    if (rolagem) enviar(rolagem, { revelarRolagens: false });
+    sincronizarMonstro(inst, false);
+
+    if (botao) {
+      botao.textContent = "Preparado ✓";
+      setTimeout(() => { if (botao.isConnected) botao.textContent = "Preparar"; }, 1800);
+    }
+  } catch (e) {
+    aviso("Não consegui preparar o monstro: " + (e.message || e));
+  }
+}
+
+/* --- monstros em combate --- */
+function htmlInstancia(m) {
+  const razao = m.hpMax > 0 ? Math.max(0, Math.min(1, m.hp / m.hpMax)) : 0;
+  const cor = razao > 0.5 ? "var(--ok)" : razao > 0.25 ? "var(--warn)" : "var(--bad)";
+  return `
+  <article class="inst">
+    <div class="cabeca">
+      <h3 class="nome">${esc(m.name)}</h3>
+      <div class="dir">
+        <button class="icone" data-act="fm-abrir:inst:${m.iid}" aria-label="Ver ficha completa de ${esc(m.name)}" title="Ver ficha completa">${ICONE_FICHA}</button>
+        <button class="icone" data-act="cb-editar:${m.iid}" aria-label="Editar ${esc(m.name)} em combate" title="Editar só esta criatura em combate">${ICONE_LAPIS}</button>
+        <button class="btn-ini" data-act="cb-ini:${m.iid}">Iniciativa ${sinal(inteiro(m.iniMod))}</button>
+        <div class="ca pequeno" role="img" aria-label="Classe de armadura ${m.ac}">
+          <svg viewBox="0 0 100 112" aria-hidden="true"><path d="M8 14 L50 4 L92 14 L92 56 C92 86 70 102 50 108 C30 102 8 86 8 56 Z"/></svg>
+          <span>${m.ac}</span>
+        </div>
+      </div>
+    </div>
+    <div class="hpbar" aria-label="Pontos de vida"><i style="width:${razao * 100}%;background:${cor}"></i><em class="thp" style="width:${m.hpMax > 0 ? Math.min(1, inteiro(m.thp, 0) / m.hpMax) * 100 : 0}%"></em><span>${m.hp} / ${m.hpMax}${inteiro(m.thp, 0) > 0 ? ` (+${inteiro(m.thp, 0)} temp.)` : ""}</span></div>
+    <div class="row center" style="margin:8px 0">
+      <input type="text" autocomplete="off" data-cbval="${m.iid}" placeholder="Valor ou dados, ex.: 1d8+3"
+        aria-label="Valor de dano ou cura de ${esc(m.name)}, aceita dados">
+      <button data-act="cb-dano:${m.iid}">Dano</button>
+      <button data-act="cb-cura:${m.iid}">Cura</button>
+      <button data-act="cb-thp:${m.iid}" title="Define a vida temporária com este valor (substitui a anterior)">THP</button>
+    </div>
+    ${htmlResistencias("i" + m.iid, m)}
+    ${m.attacks.length ? m.attacks.map((a, i) => `
+    <div class="vatk">
+      <div class="info">
+        <b>${esc(a.name || "Sem nome")}</b>
+        <span class="mute peq">${soCura(a) ? "cura, sem rolagem de acerto" : a.area ? "efeito em área, sem rolagem de acerto" : `${sinal(inteiro(a.hit))} para acertar`}</span>
+        <span class="mute peq">${a.damage.length
+          ? esc(danoTexto(a)) : "sem dano cadastrado"}</span>
+        ${listaProps(a.props).length ? `<span class="mute peq">Propriedades: ${esc(propsTexto(a))}</span>` : ""}
+      </div>
+      <div class="dir2">
+        ${a.area && !soCura(a) ? "" : alvoToggle(`data-alvo="${m.iid}:${i}"`, a.target)}
+        <div class="bt">
+          ${soCura(a) ? `<button class="primary" data-act="cb-dmg:${m.iid}:${i}">Curar</button>`
+            : a.area ? `<button class="primary" data-act="cb-dmg:${m.iid}:${i}">Rolar dano</button>`
+            : `<button data-act="cb-dmg:${m.iid}:${i}">Só dano</button>
+          <button class="primary" data-act="cb-atk:${m.iid}:${i}">Atacar</button>`}
+        </div>
+      </div>
+    </div>`).join("") : `<p class="mute peq">Este monstro não tem ataques.</p>`}
+  </article>`;
+}
+
+function htmlInstanciaEdicao(m) {
+  return `
+    <div class="topo">
+      <button class="ghost" data-act="cb-concluir">‹ Combate</button>
+      <button class="primary" data-act="cb-concluir">Concluir edição</button>
+    </div>
+    <p class="mute peq">Você está editando só esta criatura em combate. A ficha da biblioteca não muda.</p>
+    <section>
+      <div class="row">
+        <label class="grow">Nome<input data-path="name" value="${esc(m.name)}"></label>
+        <label class="s">CA<input type="number" data-path="ac" value="${m.ac}"></label>
+      </div>
+      <div class="grid3">
+        <label>PV atuais<input type="number" data-path="hp" value="${m.hp}"></label>
+        <label>PV máximos<input type="number" data-path="hpMax" value="${m.hpMax}"></label>
+        <label>PV temporários<input type="number" min="0" data-path="thp" value="${inteiro(m.thp, 0)}"></label>
+        <label>Iniciativa (mod.)<input type="number" data-path="iniMod" value="${m.iniMod}"></label>
+      </div>
+    </section>
+    ${htmlResistencias("i" + m.iid, m)}
+    ${htmlAtaquesEdicao(m, "i" + m.iid)}`;
+}
+
+// Alterações na instância: salva e, depois de um instante, atualiza a barra (e o nome) do token.
+let timerInst = null;
+let instRenomear = false;
+function agendarSyncInst(m) {
+  clearTimeout(timerInst);
+  timerInst = setTimeout(async () => {
+    sincronizarMonstro(m, false);
+    if (instRenomear && m.tokenId) {
+      instRenomear = false;
+      try {
+        await OBR.scene.items.updateItems([m.tokenId], (its) => {
+          const it = its[0];
+          if (!it) return;
+          it.name = m.name;
+          if (it.text) {
+            it.text.plainText = m.name;
+            if (Array.isArray(it.text.richText)) it.text.richText = [{ type: "paragraph", children: [{ text: m.name }] }];
+          }
+        });
+      } catch (e) { /* token sumiu */ }
+    }
+  }, 600);
+}
+
+function renderCombate() {
+  if (aba !== "cb") return;
+  if (!souGM) { view.innerHTML = `<div class="vazio">Esta aba é só para o mestre.</div>`; return; }
+  if (instEditId && !instancia(instEditId)) instEditId = null;
+  if (instEditId) {
+    const rol = view.scrollTop;
+    view.innerHTML = htmlInstanciaEdicao(instancia(instEditId));
+    view.scrollTop = rol;
+    return;
+  }
+  const rolagem = view.scrollTop;
+  view.innerHTML = `
+    <h2 style="margin:0 0 10px">Monstros em combate</h2>
+    ${combate.length ? `
+    <div class="row center" style="margin-bottom:12px">
+      <button data-act="cb-ini-todos">Rolar iniciativa de todos</button>
+      <button class="danger" data-act="cb-limpar">${confirmaCombate ? "Clique de novo para limpar" : "Limpar lista"}</button>
+    </div>
+    <section>
+      <div class="modo-linha"><div class="seg" role="group" aria-label="Modo da próxima rolagem">
+        <button data-act="modo:normal">Normal</button>
+        <button data-act="modo:adv">Vantagem</button>
+        <button data-act="modo:dis">Desvantagem</button>
+      </div><small class="mute">Só vale para o próximo teste, clique duas vezes para travar</small></div>
+    </section>
+    ${combate.map(htmlInstancia).join("")}`
+    : `<div class="vazio">Nenhum monstro em combate.<br>Use "Preparar" na aba Biblioteca.</div>`}`;
+  view.scrollTop = rolagem;
+  marcarModo();
+}
+
+async function rolarIniciativaMonstro(m) {
+  const rolagem = rolagemD20(m, "check", "Iniciativa", inteiro(m.iniMod));
+  enviar(rolagem, m);
+  if (!m.tokenId) return;
+  await alterarTokens([m.tokenId], (its) => {
+    const it = its[0];
+    if (!it) return;
+    const antes = it.metadata[INIT_KEY];
+    it.metadata[INIT_KEY] = { valor: rolagem.total, t: antes ? antes.t : Date.now() };
+  });
+}
+
+// Dano/cura aceita número ou dados. A rolagem fica só para o mestre.
+function aplicarVidaMonstro(m, tipo) {
+  const campo = view.querySelector(`[data-cbval="${m.iid}"]`);
+  const texto = campo ? campo.value.trim() : "";
+  if (!texto) return;
+  let total;
+  if (/^\d+$/.test(texto)) {
+    total = parseInt(texto, 10);
+  } else {
+    const r = rolarExpressao(texto, false);
+    if (!r) { aviso(`"${texto}" não é válido. Use um número ou dados, como 1d8+3.`); return; }
+    total = Math.max(0, r.total);
+    enviar({
+      kind: "damage", label: tipo === "dano" ? "Dano recebido" : "Cura", char: m.name,
+      mode: "normal", faces: 20, d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false,
+      damage: [{ type: tipo === "dano" ? "dano recebido" : "cura", expr: texto, total, detail: r.detalhe }]
+    }, { revelarRolagens: false });
+  }
+  if (tipo === "dano") descontarDano(m, total); // vida temporária absorve primeiro
+  else m.hp = Math.min(m.hpMax, m.hp + total);
+  salvarCombate();
+  renderCombate();
+  sincronizarMonstro(m, false);
+}
+
+// Vida temporária do monstro: o valor escrito substitui a que já existia.
+function aplicarThpMonstro(m) {
+  const campo = view.querySelector(`[data-cbval="${m.iid}"]`);
+  const texto = campo ? campo.value.trim() : "";
+  if (!texto) return;
+  let total;
+  if (/^\d+$/.test(texto)) {
+    total = parseInt(texto, 10);
+  } else {
+    const r = rolarExpressao(texto, false);
+    if (!r) { aviso(`"${texto}" não é válido. Use um número ou dados, como 1d8+3.`); return; }
+    total = Math.max(0, r.total);
+    enviar({
+      kind: "damage", label: "Vida temporária", char: m.name,
+      mode: "normal", faces: 20, d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false,
+      damage: [{ type: "vida temporária", expr: texto, total, detail: r.detalhe }]
+    }, { revelarRolagens: false });
+  }
+  m.thp = total;
+  salvarCombate();
+  renderCombate();
+  sincronizarMonstro(m, false);
+}
+
+// Limpar não apaga os tokens: só tira a barra e desassocia a ficha.
+async function limparCombate() {
+  if (!confirmaCombate) {
+    confirmaCombate = true;
+    renderCombate();
+    setTimeout(() => { confirmaCombate = false; renderCombate(); }, 4000);
+    return;
+  }
+  confirmaCombate = false;
+  const lista = combate;
+  combate = [];
+  salvarCombate();
+  renderCombate();
+  for (const m of lista) { try { await limparBarra({ id: m.iid }); } catch (e) { /* cena fechada */ } }
+  const ids = lista.map((m) => m.tokenId).filter(Boolean);
+  if (ids.length) await alterarTokens(ids, (its) => its.forEach((i) => { delete i.metadata[MON_KEY]; delete i.metadata[ALVO_KEY]; }));
+}
+
+/* ---------- ataques direcionados ---------- */
+let esperandoAlvo = null; // { c, i, monstro, pronto }
+
+function cancelarAlvo() {
+  esperandoAlvo = null;
+  $("#alvoBar").hidden = true;
+}
+
+async function escolherAlvo(c, i, monstro, soDano, qtd) {
+  try {
+    if (!(await OBR.scene.isReady())) { aviso("Abra uma cena para escolher o alvo."); return; }
+  } catch (e) {
+    aviso("Abra a extensão dentro de uma sala do Owlbear.");
+    return;
+  }
+  const pedido = { c, i, monstro, soDano: !!soDano, qtd: qtd || 1, modo, travado: modoTravado, pronto: false };
+  esperandoAlvo = pedido;
+  $("#alvoTxt").textContent = `Clique no token alvo ${soDano ? "do dano" : "do ataque"} "${c.attacks[i].name || "sem nome"}"${qtd > 1 ? ` (${qtd} ataques)` : ""}.`;
+  $("#alvoBar").hidden = false;
+  // Limpa a seleção para que qualquer clique num token seja notado como a escolha do alvo.
+  try { await OBR.player.deselect(); } catch (e) { /* segue assim mesmo */ }
+  setTimeout(() => { if (esperandoAlvo === pedido) pedido.pronto = true; }, 350);
+}
+
+async function alvoEscolhido(selecao) {
+  const pedido = esperandoAlvo;
+  if (!pedido) return;
+  if (!selecao || !selecao.length) { pedido.pronto = true; return; }
+  if (!pedido.pronto) return;
+  cancelarAlvo();
+  try {
+    const [item] = await OBR.scene.items.getItems([selecao[0]]);
+    if (!item) { aviso("Não encontrei o token escolhido."); return; }
+    repetirAtaques(pedido.qtd, () => atacarAlvo(pedido.c, pedido.i, pedido.monstro, item, pedido.soDano), pedido.modo, pedido.travado);
+  } catch (e) {
+    aviso("Não consegui usar esse alvo: " + (e.message || e));
+  }
+}
+
+// Alvo com ficha: compara o acerto com a CA e, se acertou, rola o dano e desconta a vida.
+// Com "soDano", não há rolagem de acerto: o dano vai direto para o alvo escolhido.
+// Alvo sem ficha: rola tudo como um ataque normal e avisa que o dano não foi computado.
+async function atacarAlvo(c, i, monstro, alvoItem, soDano) {
+  const a = c.attacks[i];
+  const info = alvoItem.metadata[ALVO_KEY];
+  const condAlvo = listaCond(info && info.cond);
+  const rolagem = soDano
+    ? { kind: "damage", label: `Dano: ${a.name || "sem nome"}`, char: c.name, mode: "normal", d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false, damage: rolarDanos(a, false) || [] }
+    : rolagemD20(c, "attack", `Ataque: ${a.name || "sem nome"}`, inteiro(a.hit), limiteCritico(a), temProp(a, "precisao-elfica"), condAlvo);
+  const nomeAlvo = textoDoToken(alvoItem) || alvoItem.name || "Token";
+  let acertou = false;
+  let dano = 0;
+  let bruto = 0;
+  let curaTotal = 0;
+
+  if (!info) {
+    if (!soDano && !rolagem.fumble) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+    rolagem.alvo = { nome: nomeAlvo, resultado: "sem_ficha" };
+  } else {
+    if (soDano) {
+      acertou = true;
+    } else {
+      // Só o 20 natural acerta sempre (um 19 do Crítico aumentado ainda precisa passar da CA).
+      const natural20 = rolagem.d20[rolagem.used] === 20;
+      acertou = !rolagem.fumble && (natural20 || rolagem.total >= inteiro(info.ac));
+      if (!acertou) rolagem.crit = false;
+      if (acertou) rolagem.damage = rolarDanos(a, rolagem.crit) || [];
+    }
+    if (acertou && !rolagem.crit && !soCura(a) && condAlvo.includes("paralisado") && await perguntarCritico(nomeAlvo)) {
+      rolagem.crit = true;
+      rolagem.damage = rolarDanos(a, true) || [];
+      rolagem.motivos = [...(rolagem.motivos || []), "Dano crítico: alvo paralisado"];
+    }
+    if (acertou) {
+      const res = listaTipos(info.resist);
+      const imu = listaTipos(info.imune);
+      const danos = rolagem.damage.filter((d) => !ehCura(d));
+      curaTotal = rolagem.damage.filter(ehCura).reduce((t, d) => t + Math.max(0, d.total), 0);
+      for (const d of danos) {
+        const k = tipoDanoChave(d.type);
+        if (k && imu.includes(k)) d.efeito = "imune";
+        else if (k && res.includes(k)) d.efeito = d.ignoraRes ? "resistência ignorada" : "resistência";
+      }
+      bruto = danos.reduce((t, d) => t + Math.max(0, d.total), 0);
+      dano = danoEfetivo(danos, res, imu);
+    }
+    rolagem.alvo = {
+      nome: nomeAlvo, resultado: soDano ? (soCura(a) ? "cura" : "dano") : acertou ? "acertou" : "errou",
+      dano: acertou ? dano : undefined, bruto: acertou ? bruto : undefined, cura: curaTotal || undefined,
+      tokenId: alvoItem.id, desf: acertou && (dano > 0 || (curaTotal > 0 && !(rolagem.damage || []).some((d) => !ehCura(d))))
+    };
+  }
+
+  await enviar(rolagem, monstro);
+  if (acertou && curaTotal > 0) {
+    try {
+      // Cura pura usa o id da rolagem (dá para desfazer); misturada com dano, o desfazer fica só com o dano.
+      const rollId = bruto > 0 ? rolagem.id + "-cura" : rolagem.id;
+      await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, cura: curaTotal, rollId }, { destination: "ALL" });
+    } catch (e) {
+      aviso("Não consegui aplicar a cura na vida do alvo.");
+    }
+  }
+  if (acertou && bruto > 0) {
+    try {
+      const partes = (rolagem.damage || []).filter((d) => !ehCura(d)).map((d) => ({ type: d.type, total: Math.max(0, d.total), ignoraRes: !!d.ignoraRes }));
+      await OBR.broadcast.sendMessage(CANAL_DANO, { tokenId: alvoItem.id, total: bruto, partes, rollId: rolagem.id }, { destination: "ALL" });
+    } catch (e) {
+      aviso("Não consegui descontar o dano da vida do alvo.");
+    }
+  }
+  return rolagem;
+}
+
+// "Goblin", "Goblin 2", "Goblin 3"...: olha quem já está na iniciativa (e na lista de combate).
+async function nomeParaNovoMonstro(base) {
+  const usados = combate.map((x) => x.name);
+  try {
+    const itens = await OBR.scene.items.getItems((i) => i.metadata[INIT_KEY] !== undefined);
+    usados.push(...itens.map(nomeExibido));
+  } catch (e) { /* sem cena */ }
+  const re = new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?: (\\d+))?$");
+  let maior = 0;
+  for (const nome of usados) {
+    const m = re.exec(String(nome).trim());
+    if (m) maior = Math.max(maior, m[1] ? parseInt(m[1], 10) : 1);
+  }
+  return maior === 0 ? base : `${base} ${maior + 1}`;
+}
+
+/* ---------- combate: opções globais, iniciativa de todos, tokens apagados ---------- */
+let combateOpc = { vida: false, rolagens: false, autoIni: true }; // valem para todos os monstros
+let tokensVistos = new Set();
+
+const chaveOpcCombate = () => "fichas-dnd:combate-opc:" + salaId;
+function lerOpcCombate() {
+  try {
+    const o = JSON.parse(localStorage.getItem(chaveOpcCombate()) || "{}");
+    return { vida: !!o.vida, rolagens: !!o.rolagens, autoIni: o.autoIni !== false };
+  } catch (e) { return { vida: false, rolagens: false, autoIni: true }; }
+}
+
+function definirOpcaoCombate(campo, ligado) {
+  combateOpc[campo] = ligado;
+  localStorage.setItem(chaveOpcCombate(), JSON.stringify(combateOpc));
+  for (const m of combate) {
+    if (campo === "vida") { m.revelarVida = ligado; sincronizarMonstro(m, false); }
+    else m.revelarRolagens = ligado;
+  }
+  salvarCombate();
+}
+
+// Se o token de um monstro some do mapa, ele sai da lista de combate.
+function removerMonstrosApagados(items) {
+  if (!combate.length) return;
+  const ids = new Set(items.map((i) => i.id));
+  const removidos = [];
+  for (const m of combate) {
+    if (ids.has(m.tokenId)) tokensVistos.add(m.tokenId);
+    else if (tokensVistos.has(m.tokenId)) removidos.push(m);
+  }
+  if (!removidos.length) return;
+  combate = combate.filter((m) => !removidos.includes(m));
+  removidos.forEach((m) => tokensVistos.delete(m.tokenId));
+  salvarCombate();
+  if (aba === "cb") renderCombate();
+}
+
+// Uma rolagem só para o mestre, com a iniciativa de todos os monstros.
+async function rolarIniciativaTodos() {
+  const lista = combate.filter((m) => m.tokenId);
+  if (!lista.length) { aviso("Não há monstros em combate."); return; }
+  const m = modo;
+  const motivos = [];
+  const resultados = lista.map((mon) => {
+    const cm = modoComCondicoes(m, mon, "check");
+    motivos.push(...cm.motivos.map((t) => `${mon.name}: ${t}`));
+    const r = rolarDado(20, cm.m);
+    return { mon, r, total: r.valor + inteiro(mon.iniMod) };
+  });
+  if (!modoTravado) modo = "normal";
+  marcarModo();
+  await enviar({
+    kind: "check", label: "Iniciativa dos monstros", char: "Monstros", motivos, mode: m, faces: 20,
+    d20: null, used: 0, mod: 0, total: 0, crit: false, fumble: false,
+    damage: resultados.map(({ mon, r, total }) => ({
+      type: mon.name, total,
+      detail: `d20 [${r.dados.join(", ")}] ${sinal(inteiro(mon.iniMod))}`
+    }))
+  }, { revelarRolagens: false });
+  const valores = Object.fromEntries(resultados.map(({ mon, total }) => [mon.tokenId, total]));
+  await alterarTokens(Object.keys(valores), (its) => {
+    for (const it of its) {
+      const antes = it.metadata[INIT_KEY];
+      it.metadata[INIT_KEY] = { valor: valores[it.id], t: antes ? antes.t : Date.now() };
+    }
+  });
+}
+
+/* ---------- barra de dados livres (à direita, retrátil) ---------- */
+let privado = localStorage.getItem("fichas-dnd:privado") === "1";
+let dadosAbertos = localStorage.getItem("fichas-dnd:dados-abertos") !== "0";
+const pool = {};          // quantidade de cada dado esperando para rolar
+let timerPool = null;
+
+function montarDados() {
+  const lista = $("#dadosLista");
+  if (lista) {
+    lista.innerHTML = DADOS_LIVRES.map((f) =>
+      `<button class="dado" data-act="dado:${f}" data-faces="${f}" aria-label="Adicionar d${f}">d${f}<span class="n" hidden></span></button>`).join("");
+  }
+  const chk = $("#privado");
+  if (chk) {
+    chk.checked = privado;
+    chk.addEventListener("change", () => {
+      privado = chk.checked;
+      localStorage.setItem("fichas-dnd:privado", privado ? "1" : "0");
+    });
+  }
+  const campo = $("#modLivre");
+  if (campo) {
+    campo.value = localStorage.getItem("fichas-dnd:mod-livre") || "";
+    campo.addEventListener("input", () => localStorage.setItem("fichas-dnd:mod-livre", campo.value));
+  }
+  aplicarDadosAbertos();
+}
+
+function aplicarDadosAbertos() {
+  const el = $("#dados");
+  if (!el) return;
+  el.classList.toggle("fechado", !dadosAbertos);
+  const t = $("#dadosToggle");
+  if (t) {
+    t.setAttribute("aria-expanded", String(dadosAbertos));
+    t.title = dadosAbertos ? "Minimizar dados" : "Mostrar dados";
+    t.textContent = ehCel() ? (dadosAbertos ? "▾ Dados" : "▴ Dados") : (dadosAbertos ? "›" : "‹");
+  }
+}
+
+function alternarDados() {
+  dadosAbertos = !dadosAbertos;
+  localStorage.setItem("fichas-dnd:dados-abertos", dadosAbertos ? "1" : "0");
+  aplicarDadosAbertos();
+}
+
+function atualizarPool() {
+  document.querySelectorAll("#dados [data-faces]").forEach((b) => {
+    const n = pool[b.dataset.faces] || 0;
+    const marca = b.querySelector(".n");
+    if (marca) { marca.textContent = n; marca.hidden = n === 0; }
+  });
+}
+
+// Cada clique adiciona um dado e reinicia a espera de 1 segundo; depois rola tudo junto.
+function clicarDado(faces) {
+  pool[faces] = (pool[faces] || 0) + 1;
+  atualizarPool();
+  clearTimeout(timerPool);
+  timerPool = setTimeout(rolarPool, 1000);
+}
+
+function rolarPool() {
+  const faces = Object.keys(pool).map(Number).filter((f) => pool[f] > 0).sort((a, b) => a - b);
+  if (!faces.length) return;
+  const grupos = faces.map((f) => ({ faces: f, valores: Array.from({ length: pool[f] }, () => dado(f)) }));
+  faces.forEach((f) => { delete pool[f]; });
+  atualizarPool();
+
+  const soma = (g) => g.valores.reduce((a, b) => a + b, 0);
+  const mod = inteiro($("#modLivre") && $("#modLivre").value, 0);
+  const total = grupos.reduce((t, g) => t + soma(g), mod);
+  const base = { char: nomeJogador, mode: "normal", used: 0, mod, crit: false, fumble: false };
+  if (grupos.length === 1 && grupos[0].valores.length === 1) {
+    const g = grupos[0];
+    enviarLivre({ ...base, kind: "free", label: `Rolagem livre: d${g.faces}`, faces: g.faces, d20: [g.valores[0]], total, damage: [] });
+  } else {
+    enviarLivre({
+      ...base, kind: "pool", label: "Rolagem livre", faces: 20, d20: null, total,
+      damage: grupos.map((g) => ({ type: `${g.valores.length}d${g.faces}`, total: soma(g), detail: g.valores.join(", ") }))
+    });
+  }
+}
+
+// Privado do mestre: só ele vê. Privado de jogador: o mestre e ele (os outros ignoram a mensagem).
+async function enviarLivre(rolagem) {
+  rolagem.id = uid();
+  rolagem.t = Date.now();
+  rolagem.player = nomeJogador;
+  if (turno && turno.round > 0) rolagem.rodada = turno.round;
+  try {
+    if (privado && souGM) {
+      await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "LOCAL" });
+    } else {
+      rolagem.de = meuId;
+      if (privado) rolagem.priv = "jogador";
+      await OBR.broadcast.sendMessage(CANAL, rolagem, { destination: "ALL" });
+    }
+  } catch (e) {
+    aviso("Não consegui enviar a rolagem. Abra a extensão dentro de uma sala do Owlbear.");
+  }
+}
+
+/* ---------- bestiário (Monster Manual 2024), só leitura ---------- */
+let bestiario = null;            // lista carregada do arquivo bestiario-v8.json
+let bestiarioEstado = "parado";  // parado | carregando | erro
+let bestiarioAberto = localStorage.getItem("fichas-dnd:bestiario-aberto") === "1";
+let bestiarioBusca = "";
+let bestiarioLimite = 40;
+let bestiarioDetalhe = null;
+let bestiarioAdicionado = null;
+let confirmaMonstro = null;
+let timerBusca = null;
+
+const ICONE_FICHA = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h7"/></svg>`;
+const ICONE_MAIS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
+const ICONE_CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>`;
+const semAcento = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+async function carregarBestiario() {
+  if (bestiario || bestiarioEstado === "carregando") return;
+  bestiarioEstado = "carregando";
+  atualizarListaBestiario();
+  try {
+    const resposta = await fetch("./bestiario-v8.json");
+    if (!resposta.ok) throw new Error("HTTP " + resposta.status);
+    const outro = await fetch("./bestiario-mpmm-v1.json");
+    if (!outro.ok) throw new Error("HTTP " + outro.status);
+    const lista = [...await resposta.json(), ...await outro.json()].sort((x, y) => x.n.localeCompare(y.n));
+    localStorage.removeItem("fichas-dnd:bestiario-extra");
+    for (const m of lista) m._b = semAcento(`${m.n} ${m.tipo} cr ${m.cr} ${m.fonte}`);
+    bestiario = lista;
+    bestiarioEstado = "parado";
+  } catch (e) {
+    bestiarioEstado = "erro";
+  }
+  atualizarListaBestiario();
+  renderPainelFichas();
+}
+
+function atualizarListaBestiario() {
+  const el = $("#bestiarioLista");
+  if (el) el.innerHTML = htmlListaBestiario();
+}
+
+function filtrarBestiario() {
+  const termos = semAcento(bestiarioBusca.trim()).split(/\s+/).filter(Boolean);
+  if (!termos.length) return bestiario;
+  return bestiario.filter((m) => termos.every((t) => m._b.includes(t)));
+}
+
+function htmlBestiario() {
+  return `
+  <section class="bestiario">
+    <button class="bestiario-cab" data-act="bs-toggle" aria-expanded="${bestiarioAberto}">
+      <span>Bestiário</span><span aria-hidden="true">${bestiarioAberto ? "▾" : "▸"}</span>
+    </button>
+    ${bestiarioAberto ? `
+    <div class="bestiario-corpo">
+      <p class="peq">Livros: <b>Monster Manual (2024)</b> (XMM) e <b>Mordenkainen Presents: Monsters of the Multiverse</b> (MPMM, fichas resumidas)</p>
+      <input id="bestiarioBusca" type="search" autocomplete="off" placeholder="Buscar por nome, tipo, CR ou livro"
+        value="${esc(bestiarioBusca)}" aria-label="Buscar no bestiário">
+      <p class="mute peq">Estes monstros não podem ser usados direto nem apagados. Use o ícone + para copiar um para a sua biblioteca.</p>
+      <div id="bestiarioLista">${htmlListaBestiario()}</div>
+    </div>` : ""}
+  </section>`;
+}
+
+function htmlListaBestiario() {
+  if (bestiarioEstado === "erro") {
+    return `<p class="mute">Não consegui carregar o bestiário.</p><button data-act="bs-recarregar">Tentar de novo</button>`;
+  }
+  if (!bestiario) return `<p class="mute">Carregando o bestiário…</p>`;
+  const achados = filtrarBestiario();
+  if (!achados.length) return `<p class="mute">Nenhum monstro encontrado.</p>`;
+  const mostrados = achados.slice(0, bestiarioLimite);
+  return `<p class="mute peq">${achados.length} ${achados.length === 1 ? "monstro" : "monstros"}</p>`
+    + mostrados.map(htmlItemBestiario).join("")
+    + (achados.length > mostrados.length
+      ? `<button data-act="bs-mais">Mostrar mais (${achados.length - mostrados.length} restantes)</button>` : "");
+}
+
+function htmlItemBestiario(m) {
+  const aberto = bestiarioDetalhe === m.id;
+  return `
+  <div class="bs-item">
+    <div class="bs-linha">
+      <button class="bs-main" data-act="bs-ver:${m.id}" aria-expanded="${aberto}">
+        <b>${esc(m.n)}</b>
+        <span class="bs-meta"><span class="chip">CR ${esc(m.cr)}</span><span class="chip">${esc(m.fonte)}</span></span>
+      </button>
+      <button class="icone" data-act="bs-add:${m.id}" aria-label="Adicionar ${esc(m.n)} à biblioteca pessoal"
+        title="Adicionar à biblioteca pessoal">${bestiarioAdicionado === m.id ? ICONE_CHECK : ICONE_MAIS}</button>
+    </div>
+    ${aberto ? htmlDetalheBestiario(m) : ""}
+  </div>`;
+}
+
+function htmlDetalheBestiario(m, painel) {
+  const linha = (rotulo, valor) => valor ? `<p><b>${rotulo}</b> ${esc(valor)}</p>` : "";
+  const nomes = ["FOR", "DES", "CON", "INT", "SAB", "CAR"];
+  const secoes = [["tra", "Traços"], ["aco", "Ações"], ["bon", "Ações bônus"], ["rea", "Reações"], ["len", "Ações lendárias"]];
+  return `
+  <div class="bs-det">
+    <p class="mute peq">${esc(m.tam)} ${esc(m.tipo)}${m.alin ? ", " + esc(m.alin) : ""}</p>
+    <p><b>CA</b> ${m.ca} &nbsp; <b>PV</b> ${m.pv} (${esc(m.pvf)}) &nbsp; <b>Iniciativa</b> ${sinal(m.ini)}</p>
+    ${linha("Deslocamento", m.vel)}
+    <div class="bs-atr">${m.atr.map((v, i) => `<div><span>${nomes[i]}</span><b>${v}</b><small>${sinal(modificador(v))}</small></div>`).join("")}</div>
+    ${linha("Salvaguardas", m.salv)}${linha("Perícias", m.per)}${linha("Vulnerabilidades", m.vul)}
+    ${linha("Resistências", m.res)}${linha("Imunidades a dano", m.imu)}${linha("Imunidades a condições", m.cim)}
+    ${linha("Sentidos", m.sen)}${linha("Idiomas", m.idi)}
+    <p><b>CR</b> ${esc(m.cr)} (bônus de proficiência ${sinal(m.pb)})</p>
+    ${secoes.filter(([k]) => m[k]).map(([k, titulo]) => `
+      <h4>${titulo}${k === "len" && m.lenq ? ` (${m.lenq} por rodada)` : ""}</h4>
+      ${m[k].map((it) => `<p><b>${esc(it.n)}.</b> ${it.x.map(esc).join("<br>")}</p>`).join("")}`).join("")}
+    ${m.at.length ? `<h4>${painel ? "Ataques usados nesta extensão" : "Ataques que serão copiados"}</h4><ul>${m.at.map((a) =>
+      `<li><b>${esc(a.n)}</b>: ${a.a ? "efeito em área" : sinal(a.h) + " para acertar"}; ${a.dn.map((d) => `${esc(d.d)} ${esc(d.t || "tipo à escolha")}`).join(" + ")}</li>`).join("")}</ul>` : ""}
+    <p class="mute peq">Fonte: ${esc(m.fonte)}${m.pag ? ", p. " + m.pag : ""}. Texto original em inglês.${m.resumo ? " Ficha resumida: o texto de traços e ações está no livro." : ""}</p>
+  </div>`;
+}
+
+// Os textos de resistência/imunidade do bestiário estão em inglês ("Cold; Fire; Poison").
+const TIPOS_EN = {
+  acid: "ácido", bludgeoning: "contundente", slashing: "cortante", lightning: "elétrico", force: "energético",
+  cold: "frio", fire: "fogo", necrotic: "necrótico", piercing: "perfurante", psychic: "psíquico",
+  radiant: "radiante", thunder: "trovejante", poison: "venenoso"
+};
+function tiposDoBestiario(texto) {
+  return listaTipos(String(texto || "").split(/[;,]/).map((t) => TIPOS_EN[t.trim().toLowerCase()]));
+}
+
+// Copia CA, vida (média), iniciativa, resistências, imunidades e ataques para a biblioteca pessoal.
+function paraBiblioteca(b, comFicha) {
+  const m = novoMonstro();
+  m.name = b.n;
+  m.ac = b.ca;
+  m.hpMax = b.pv;
+  m.iniMod = b.ini;
+  m.origem = b.fonte;
+  m.bestiarioId = b.id;
+  if (comFicha) m.ficha = b; // ficha completa de monstro que não está no bestiário incluído
+  m.resist = tiposDoBestiario(b.res);
+  m.imune = tiposDoBestiario(b.imu);
+  m.attacks = b.at.map((a) => ({
+    name: a.n, hit: a.h, target: false, area: !!a.a,
+    damage: a.dn.map((d) => ({ dice: d.d, type: d.t }))
+  }));
+  return m;
+}
+function adicionarDoBestiario(id) {
+  const b = (bestiario || []).find((x) => x.id === id);
+  if (!b) return;
+  const m = paraBiblioteca(b);
+  monstros.push(m);
+  salvarMonstros();
+  bestiarioAdicionado = id;
+  renderBiblioteca();
+  setTimeout(() => { if (bestiarioAdicionado === id) { bestiarioAdicionado = null; atualizarListaBestiario(); } }, 1800);
+}
+
+/* ---------- exportar e importar (personagens e monstros pessoais) ---------- */
+let modalEstado = null; // { acao, lista, sel, etapa, texto, mensagem, erro }
+let modalProp = null;   // propriedades de um ataque: { ref, i }
+let modalRes = null;    // seleção de resistências/imunidades: { ref, cat } (ref = "p"|"l"|"i" + id)
+
+const rotuloTipo = (k) => (TIPOS_DANO.find(([c]) => c === k) || [k, k])[1];
+
+function htmlResistencias(ref, ent) {
+  const linha = (cat, titulo) => {
+    const itens = listaTipos(ent[cat]);
+    return `<div class="resrow"><span class="restit">${titulo}</span>
+      <div class="chips">
+        ${itens.map((t) => `<button class="chip" data-act="res-abrir:${ref}:${cat}" title="Editar ${titulo.toLowerCase()}">${esc(rotuloTipo(t))}</button>`).join("")}
+        <button class="chip add" data-act="res-abrir:${ref}:${cat}">+ Adicionar</button>
+      </div></div>`;
+  };
+  const conds = ref[0] === "l" ? "" : `<div class="resrow"><span class="restit">Condições</span>
+    <div class="chips">
+      ${listaCond(ent.cond).map((k) => `<button class="chip" data-act="res-abrir:${ref}:cond">${CONDICOES.find((x) => x[0] === k)[1]}</button>`).join("")}
+      <button class="chip add" data-act="res-abrir:${ref}:cond">+ Adicionar</button>
+    </div></div>`;
+  return `<section class="resist">${linha("resist", "Resistências")}${linha("imune", "Imunidades")}${conds}</section>`;
+}
+
+function alvoRes(ref) {
+  const id = String(ref || "").slice(1);
+  switch (String(ref || "")[0]) {
+    case "p": return personagens.find((x) => x.id === id);
+    case "l": return monstros.find((x) => x.id === id);
+    case "i": return combate.find((x) => x.iid === id);
+  }
+  return null;
+}
+
+function abrirPropriedades(ref, i) {
+  const ent = alvoRes(ref);
+  if (!ent || !ent.attacks[inteiro(i)]) return;
+  modalEstado = null;
+  modalRes = null;
+  modalProp = { ref, i: inteiro(i) };
+  renderModal();
+}
+
+function alternarPropriedade(chave, marcado) {
+  if (!modalProp) return;
+  const ent = alvoRes(modalProp.ref);
+  const atk = ent && ent.attacks[modalProp.i];
+  if (!atk) return;
+  const set = new Set(listaProps(atk.props));
+  if (marcado) set.add(chave); else set.delete(chave);
+  atk.props = listaProps([...set]);
+  const t = modalProp.ref[0];
+  if (t === "p") { salvar(); if (abertoId === ent.id) renderFicha(); }
+  else if (t === "l") { salvarMonstros(); renderBiblioteca(); }
+  else { salvarCombate(); renderCombate(); }
+}
+
+function renderModalProp() {
+  const el = $("#modal");
+  const ent = modalProp && alvoRes(modalProp.ref);
+  const atk = ent && ent.attacks[modalProp.i];
+  if (!atk) { modalProp = null; el.hidden = true; el.innerHTML = ""; return; }
+  const atuais = new Set(listaProps(atk.props));
+  el.hidden = false;
+  el.innerHTML = `<div class="mdl-painel" role="dialog" aria-modal="true">
+    <h2 style="margin:0">Propriedades de ${esc(atk.name || "ataque sem nome")}</h2>
+    <p class="mute peq" style="margin:0">Valem para as rolagens de dano e de acerto deste ataque.</p>
+    <div class="mdl-lista" style="max-height:none">${PROPRIEDADES.map(([k, nome, desc]) => `
+      <label class="chk" style="align-items:flex-start"><input type="checkbox" data-prop="${k}" ${atuais.has(k) ? "checked" : ""}>
+        <span><b>${nome}</b><br><small class="mute">${desc}</small></span></label>`).join("")}</div>
+    <button class="primary" data-act="res-fechar">Concluir</button>
+  </div>`;
+}
+
+function abrirResistencias(ref, cat) {
+  if (cat !== "resist" && cat !== "imune" && cat !== "cond") return;
+  if (!alvoRes(ref)) return;
+  modalProp = null;
+  modalEstado = null;
+  modalRes = { ref, cat };
+  renderModal();
+}
+
+function alternarResistencia(tipo, marcado) {
+  if (!modalRes) return;
+  const { ref, cat } = modalRes;
+  const ent = alvoRes(ref);
+  if (!ent) return;
+  const limpar = cat === "cond" ? listaCond : listaTipos;
+  const set = new Set(limpar(ent[cat]));
+  if (marcado) set.add(tipo); else set.delete(tipo);
+  ent[cat] = limpar([...set]);
+  const t = ref[0];
+  if (t === "p") { salvar(); if (abertoId === ent.id) renderFicha(); if (ent.tokenId) sincronizarToken(ent, false); }
+  else if (t === "l") { salvarMonstros(); renderBiblioteca(); }
+  else { salvarCombate(); renderCombate(); if (ent.tokenId) sincronizarMonstro(ent, false); }
+}
+
+function renderModalRes() {
+  const el = $("#modal");
+  const ent = modalRes && alvoRes(modalRes.ref);
+  if (!ent) { modalRes = null; el.hidden = true; el.innerHTML = ""; return; }
+  const resist = modalRes.cat === "resist";
+  const cond = modalRes.cat === "cond";
+  const atuais = new Set((cond ? listaCond : listaTipos)(ent[modalRes.cat]));
+  const rolagem = el.querySelector(".mdl-lista") ? el.querySelector(".mdl-lista").scrollTop : 0;
+  el.hidden = false;
+  el.innerHTML = `<div class="mdl-painel" role="dialog" aria-modal="true">
+    <h2 style="margin:0">${cond ? "Condições" : resist ? "Resistências" : "Imunidades"} de ${esc(ent.name)}</h2>
+    ${cond ? "" : `<p class="mute peq" style="margin:0">${resist
+      ? "Resistência: sofre metade do dano desse tipo (arredondado para baixo)."
+      : "Imunidade: não sofre nenhum dano desse tipo."}</p>`}
+    <div class="mdl-lista" style="max-height:none">${(cond ? CONDICOES : TIPOS_DANO).map(([k, nome]) => `
+      <label class="chk"><input type="checkbox" data-res-tipo="${k}" ${atuais.has(k) ? "checked" : ""}> <span>${nome}</span></label>`).join("")}</div>
+    <button class="primary" data-act="res-fechar">Concluir</button>
+  </div>`;
+  const nova = el.querySelector(".mdl-lista");
+  if (nova) nova.scrollTop = rolagem;
+}
+
+const LISTAS = {
+  personagens: { rotulo: "personagens", itens: () => personagens, resumo: (p) => `PV ${p.hpMax}, CA ${p.ac}` },
+  monstros: { rotulo: "monstros", itens: () => monstros, resumo: (m) => `PV ${m.hpMax}, CA ${m.ac}` }
+};
+
+const nomeArquivo = (lista) => `fichas-${lista}-${new Date().toISOString().slice(0, 10)}.json`;
+
+function abrirModal(acao, lista) {
+  if (!LISTAS[lista]) return;
+  modalEstado = { acao, lista, sel: new Set(), etapa: 1, texto: "", mensagem: "", erro: false };
+  renderModal();
+}
+
+function alternarPericia(chave, qual) {
+  const c = modalPer && personagens.find((x) => x.id === modalPer.id);
+  if (!c || !PERICIAS.some((p) => p[0] === chave)) return;
+  const n = nivelPericia(c, chave);
+  const novo = qual === "e" ? (n === 2 ? 1 : 2) : (n >= 1 ? 0 : 1); // desmarcar a proficiência também tira a especialização
+  if (!c.skills) c.skills = {};
+  if (novo) c.skills[chave] = novo; else delete c.skills[chave];
+  salvar();
+  renderModalPer();
+}
+
+function renderModalPer() {
+  const el = $("#modal");
+  const c = modalPer && personagens.find((x) => x.id === modalPer.id);
+  if (!c) { modalPer = null; el.hidden = true; el.innerHTML = ""; return; }
+  const rolagem = el.querySelector(".mdl-lista") ? el.querySelector(".mdl-lista").scrollTop : 0;
+  el.hidden = false;
+  el.innerHTML = `<div class="mdl-painel" role="dialog" aria-modal="true">
+    <h2 style="margin:0">Perícias de ${esc(c.name)}</h2>
+    <p class="mute peq" style="margin:0">Prof.: soma o bônus de proficiência. Esp.: soma o dobro (especialista).</p>
+    <div class="mdl-lista" style="max-height:none">${PERICIAS.map((p) => { const n = nivelPericia(c, p[0]); return `
+      <div class="per-linha">
+        <span class="n">${p[1]}<small>${ABREV_ATR[p[2]]}</small></span>
+        <button class="tog ${n >= 1 ? "on" : ""}" aria-pressed="${n >= 1}" data-act="per-tog:${p[0]}:p">Prof.</button>
+        <button class="tog ${n === 2 ? "on" : ""}" aria-pressed="${n === 2}" data-act="per-tog:${p[0]}:e">Esp.</button>
+      </div>`; }).join("")}</div>
+    <button class="primary" data-act="res-fechar">Concluir</button>
+  </div>`;
+  const nova = el.querySelector(".mdl-lista");
+  if (nova) nova.scrollTop = rolagem;
+}
+
+function fecharModal() {
+  const eraPer = !!modalPer;
+  modalPer = null;
+  modalMulti = null;
+  modalProp = null;
+  modalRes = null;
+  modalEstado = null;
+  renderModal();
+  if (eraPer && aba === "fichas" && abertoId) renderFicha();
+}
+
+function renderModal(foco) {
+  const el = $("#modal");
+  if (!el) return;
+  if (modalPer) { renderModalPer(); return; }
+  if (modalMulti) { renderModalMulti(); return; }
+  if (modalProp) { renderModalProp(); return; }
+  if (modalRes) { renderModalRes(); return; }
+  if (!modalEstado) { el.hidden = true; el.innerHTML = ""; return; }
+  const e = modalEstado;
+  const cfg = LISTAS[e.lista];
+  const lista = el.querySelector(".mdl-lista");
+  const rolagem = lista ? lista.scrollTop : 0;
+  const msg = e.mensagem ? `<p class="mdl-msg ${e.erro ? "mdl-erro" : ""}" role="status">${esc(e.mensagem)}</p>` : "";
+  let corpo;
+
+  if (e.acao === "exportar" && e.etapa === 1) {
+    const itens = cfg.itens();
+    const todos = itens.length > 0 && itens.every((i) => e.sel.has(i.id));
+    corpo = itens.length ? `
+      <h2 style="margin:0">Exportar ${cfg.rotulo}</h2>
+      <label class="chk"><input type="checkbox" data-mdl="todos" ${todos ? "checked" : ""}> <b>Selecionar tudo</b></label>
+      ${e.lista === "monstros" ? pastas.map((p) => {
+        const ids = monstros.filter((m) => m.pasta === p.id).map((m) => m.id);
+        return `<label class="chk"><input type="checkbox" data-mdl-pasta="${p.id}" ${ids.length && ids.every((i) => e.sel.has(i)) ? "checked" : ""} ${ids.length ? "" : "disabled"}> <b>Pasta: ${esc(p.nome)}</b> <small class="mute">(${ids.length})</small></label>`;
+      }).join("") : ""}
+      <div class="mdl-lista">${itens.map((i) => `
+        <label class="chk"><input type="checkbox" data-mdl-item="${i.id}" ${e.sel.has(i.id) ? "checked" : ""}>
+          <span>${esc(i.name)} <small class="mute">${esc(cfg.resumo(i))}</small></span></label>`).join("")}</div>
+      <div class="row center">
+        <button class="primary" data-act="mdl-exportar" ${e.sel.size ? "" : "disabled"}>Exportar${e.sel.size ? ` (${e.sel.size})` : ""}</button>
+        <button data-act="res-fechar">Cancelar</button>
+      </div>`
+      : `<h2 style="margin:0">Exportar ${cfg.rotulo}</h2><p class="mute">Não há nada para exportar.</p>
+         <button data-act="res-fechar">Fechar</button>`;
+  } else if (e.acao === "exportar") {
+    corpo = `
+      <h2 style="margin:0">Exportação pronta</h2>
+      <p class="mute">${e.qtd} ${e.qtd === 1 ? "item" : "itens"} em <b>${esc(nomeArquivo(e.lista))}</b>.</p>
+      <div class="row center">
+        <button class="primary" data-act="mdl-baixar">Baixar arquivo</button>
+        <button data-act="mdl-copiar">Copiar texto</button>
+      </div>
+      ${msg}
+      <textarea id="mdlTexto" rows="5" readonly aria-label="Conteúdo exportado">${esc(e.texto)}</textarea>
+      <p class="mute peq">Se o download não funcionar, copie o texto e guarde num arquivo .json.</p>
+      <button data-act="res-fechar">Fechar</button>`;
+  } else {
+    corpo = `
+      <h2 style="margin:0">Importar ${cfg.rotulo}</h2>
+      <p class="mute peq">Escolha um arquivo exportado por esta extensão (monstros também aceitam o JSON do 5etools: um monstro solto ou a lista "monster") ou cole o texto dele. Os itens são <b>adicionados</b> aos que você já tem; se o nome já existir, o importado ganha um número.</p>
+      <input type="file" id="mdlArquivo" accept=".json,.txt,application/json" aria-label="Arquivo para importar">
+      <textarea id="mdlTexto" rows="5" placeholder="ou cole o texto aqui" aria-label="Texto para importar">${esc(e.texto)}</textarea>
+      ${msg}
+      <div class="row center">
+        <button class="primary" data-act="mdl-importar">Importar</button>
+        <button data-act="res-fechar">${e.concluido ? "Fechar" : "Cancelar"}</button>
+      </div>`;
+  }
+
+  el.hidden = false;
+  el.innerHTML = `<div class="mdl-painel" role="dialog" aria-modal="true">${corpo}</div>`;
+  const nova = el.querySelector(".mdl-lista");
+  if (nova) nova.scrollTop = rolagem;
+  if (foco) { const alvo = el.querySelector(foco); if (alvo && alvo.focus) alvo.focus(); }
+}
+
+const modalEl = $("#modal");
+if (modalEl) {
+  modalEl.addEventListener("change", (ev) => {
+    if (modalMulti) return;
+    if (modalProp) {
+      const k = ev.target.dataset && ev.target.dataset.prop;
+      if (k) alternarPropriedade(k, ev.target.checked);
+      return;
+    }
+    if (modalRes) {
+      const tipo = ev.target.dataset && ev.target.dataset.resTipo;
+      if (tipo) alternarResistencia(tipo, ev.target.checked);
+      return;
+    }
+    if (!modalEstado) return;
+    const alvo = ev.target;
+    const d = alvo.dataset || {};
+    if (d.mdl === "todos") {
+      const itens = LISTAS[modalEstado.lista].itens();
+      modalEstado.sel = alvo.checked ? new Set(itens.map((i) => i.id)) : new Set();
+      renderModal('[data-mdl="todos"]');
+    } else if (d.mdlPasta) {
+      for (const m of monstros.filter((x) => x.pasta === d.mdlPasta)) {
+        if (alvo.checked) modalEstado.sel.add(m.id); else modalEstado.sel.delete(m.id);
+      }
+      renderModal(`[data-mdl-pasta="${d.mdlPasta}"]`);
+    } else if (d.mdlItem) {
+      if (alvo.checked) modalEstado.sel.add(d.mdlItem); else modalEstado.sel.delete(d.mdlItem);
+      renderModal(`[data-mdl-item="${d.mdlItem}"]`);
+    } else if (alvo.id === "mdlArquivo") {
+      lerArquivoImportacao(alvo.files && alvo.files[0]);
+    }
+  });
+}
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && (modalEstado || modalRes || modalProp || modalMulti)) fecharModal(); });
+
+// ---- exportar
+function paraExportar(lista, item) {
+  const copia = JSON.parse(JSON.stringify(item));
+  delete copia.id;
+  delete copia.pasta;
+  if (lista === "personagens") delete copia.tokenId; // o token pertence à cena, não vai no arquivo
+  return copia;
+}
+
+function gerarPacote(lista, itens) {
+  return JSON.stringify({
+    app: "fichas-dnd", formato: 1, tipo: lista, exportadoEm: new Date().toISOString(),
+    itens: itens.map((i) => paraExportar(lista, i))
+  }, null, 2);
+}
+
+function exportarSelecionados() {
+  const e = modalEstado;
+  if (!e || !e.sel.size) return;
+  const itens = LISTAS[e.lista].itens().filter((i) => e.sel.has(i.id));
+  e.texto = gerarPacote(e.lista, itens);
+  e.qtd = itens.length;
+  e.etapa = 2;
+  e.mensagem = "";
+  renderModal();
+}
+
+function baixarArquivo() {
+  const e = modalEstado;
+  if (!e) return;
+  try {
+    const blob = new Blob([e.texto], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nomeArquivo(e.lista);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    e.mensagem = "Download iniciado. Se nada baixou, use Copiar texto.";
+    e.erro = false;
+  } catch (erro) {
+    e.mensagem = "Não consegui baixar o arquivo. Use Copiar texto.";
+    e.erro = true;
+  }
+  renderModal();
+}
+
+async function copiarTexto() {
+  const e = modalEstado;
+  if (!e) return;
+  let copiou = false;
+  try {
+    await navigator.clipboard.writeText(e.texto);
+    copiou = true;
+  } catch (erro) {
+    const area = $("#mdlTexto");
+    if (area && area.select) {
+      area.select();
+      try { copiou = document.execCommand("copy"); } catch (erro2) { copiou = false; }
+    }
+  }
+  e.mensagem = copiou ? "Texto copiado." : "Não consegui copiar. Selecione o texto na caixa e copie com Ctrl+C.";
+  e.erro = !copiou;
+  renderModal();
+}
+
+// ---- importar
+const txt = (v, max = 120) => String(v ?? "").slice(0, max);
+
+function saneiaAtaques(lista) {
+  return (Array.isArray(lista) ? lista : []).slice(0, 60).filter((a) => a && typeof a === "object").map((a) => ({
+    name: txt(a.name), hit: inteiro(a.hit), target: !!a.target, area: !!a.area, props: listaProps(a.props),
+    damage: (Array.isArray(a.damage) ? a.damage : []).slice(0, 10).filter((d) => d && typeof d === "object")
+      .map((d) => ({ dice: txt(d.dice, 40), type: txt(d.type, 40) }))
+  }));
+}
+
+function saneiaPersonagem(b) {
+  const abil = {};
+  const saves = {};
+  for (const [k] of ATRIBUTOS) {
+    abil[k] = inteiro(b.abil && b.abil[k], 10);
+    saves[k] = !!(b.saves && b.saves[k]);
+  }
+  return {
+    ...novoPersonagem(), id: uid(), name: txt(b.name, 80) || "Sem nome",
+    ac: inteiro(b.ac, 10), hp: inteiro(b.hp, 10), hpMax: inteiro(b.hpMax, 10),
+    prof: inteiro(b.prof, 2), iniMod: inteiro(b.iniMod, 0), saveMod: inteiro(b.saveMod, 0), abil, saves, skills: saneiaPericias(b.skills),
+    resist: listaTipos(b.resist), imune: listaTipos(b.imune), thp: 0,
+    attacks: saneiaAtaques(b.attacks), tokenId: null
+  };
+}
+
+// A ficha completa guardada num monstro importado só entra depois de reconstruída campo a campo (tudo vira texto ou número).
+function fichaSegura(f) {
+  if (!f || typeof f !== "object" || typeof f.n !== "string" || !Array.isArray(f.atr) || f.atr.length !== 6) return null;
+  const s = (v, max = 4000) => String(v == null ? "" : v).slice(0, max);
+  const n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const lista = (l) => (Array.isArray(l) ? l.slice(0, 60).map((i) => ({
+    n: s(i && i.n, 200), x: (Array.isArray(i && i.x) ? i.x : []).slice(0, 40).map((t) => s(t))
+  })) : []);
+  const r = {
+    id: s(f.id, 120), n: s(f.n, 120), cr: s(f.cr, 10), crn: n(f.crn), fonte: s(f.fonte, 20), tam: s(f.tam, 60), tipo: s(f.tipo, 80),
+    alin: s(f.alin, 80), ca: n(f.ca, 10), pv: n(f.pv, 1), pvf: s(f.pvf, 60), ini: n(f.ini), vel: s(f.vel, 200),
+    atr: f.atr.map((v) => n(v, 10)), pb: n(f.pb, 2),
+    salv: s(f.salv, 300), per: s(f.per, 600), sen: s(f.sen, 300), idi: s(f.idi, 300),
+    vul: s(f.vul, 300), res: s(f.res, 300), imu: s(f.imu, 300), cim: s(f.cim, 300),
+    at: (Array.isArray(f.at) ? f.at : []).slice(0, 60).map((a) => ({
+      n: s(a && a.n, 200), h: n(a && a.h), a: a && a.a ? 1 : 0,
+      dn: (Array.isArray(a && a.dn) ? a.dn : []).slice(0, 10).map((d) => ({ d: s(d && d.d, 40), t: s(d && d.t, 40) }))
+    }))
+  };
+  if (f.pag != null) r.pag = n(f.pag);
+  for (const k of ["tra", "aco", "bon", "rea", "len"]) { const l = lista(f[k]); if (l.length) r[k] = l; }
+  if (r.len) r.lenq = n(f.lenq, 3);
+  return r;
+}
+
+function saneiaMonstro(b) {
+  let token = null;
+  const t = b.token;
+  if (t && t.image && typeof t.image.url === "string" && /^https:\/\//i.test(t.image.url) && t.grid && t.grid.offset) {
+    token = {
+      image: { width: inteiro(t.image.width), height: inteiro(t.image.height), mime: txt(t.image.mime, 40), url: t.image.url },
+      grid: { dpi: inteiro(t.grid.dpi, 150), offset: { x: Number(t.grid.offset.x) || 0, y: Number(t.grid.offset.y) || 0 } },
+      nome: txt(t.nome)
+    };
+  }
+  const m = {
+    ...novoMonstro(), id: uid(), name: txt(b.name, 80) || "Sem nome", ac: inteiro(b.ac, 10),
+    hpMax: inteiro(b.hpMax, 10), iniMod: inteiro(b.iniMod, 0), attacks: saneiaAtaques(b.attacks), token,
+    resist: listaTipos(b.resist), imune: listaTipos(b.imune)
+  };
+  if (b.origem) m.origem = txt(b.origem, 20);
+  if (b.bestiarioId) m.bestiarioId = txt(b.bestiarioId, 80);
+  { const f = fichaSegura(b.ficha); if (f) m.ficha = f; }
+  m._tokenPerdido = !!t && !token;
+  return m;
+}
+
+function importarPacote(texto, lista) {
+  let pacote;
+  try { pacote = JSON.parse(texto); } catch (e) { return { erro: "O texto não é um arquivo válido." }; }
+  let relatorio = null;
+  const livro = normalizarBestiario(pacote);
+  if (livro && lista === "personagens") return { erro: "Este arquivo é de monstros. Importe pela aba Biblioteca." };
+  if (livro && lista === "monstros") {
+    // JSON do 5etools: um monstro solto, uma lista de monstros ou { monster: [...] }. Vai só para a Biblioteca.
+    try {
+      relatorio = converterLivroRelatorio(livro);
+    } catch (e) { return { erro: "Não consegui converter esse arquivo de monstros." }; }
+    if (!relatorio.itens.length) return { erro: "Não consegui ler nenhum monstro desse arquivo. " + resumirIgnorados(relatorio.ignorados) };
+    pacote = { app: "fichas-dnd", tipo: "monstros", itens: relatorio.itens.map((b) => paraBiblioteca(b, true)) };
+  }
+  if (!pacote || pacote.app !== "fichas-dnd" || !Array.isArray(pacote.itens)) {
+    return { erro: "Este arquivo não foi gerado por esta extensão." };
+  }
+  if (pacote.tipo !== lista) {
+    return { erro: pacote.tipo === "monstros"
+      ? "Este arquivo é de monstros. Importe pela aba Biblioteca."
+      : "Este arquivo é de personagens. Importe pela aba Personagens." };
+  }
+  if (pacote.itens.length > 1000) return { erro: "Arquivo grande demais (mais de 1000 itens)." };
+
+  const nomes = new Set(LISTAS[lista].itens().map((x) => x.name));
+  const novos = [];
+  let renomeados = 0;
+  let semToken = 0;
+  for (const bruto of pacote.itens) {
+    if (!bruto || typeof bruto !== "object") continue;
+    const item = lista === "personagens" ? saneiaPersonagem(bruto) : saneiaMonstro(bruto);
+    if (item._tokenPerdido) semToken++;
+    delete item._tokenPerdido;
+    const base = item.name;
+    let nome = base;
+    for (let n = 2; nomes.has(nome); n++) nome = `${base} (${n})`;
+    if (nome !== base) { item.name = nome; renomeados++; }
+    nomes.add(nome);
+    novos.push(item);
+  }
+  if (!novos.length) return { erro: "O arquivo não tem nenhum item válido." };
+  if (lista === "personagens") { personagens.push(...novos); salvar(); }
+  else {
+    let pasta = pastas.find((p) => p.nome === "Monstros Importados");
+    if (!pasta) { pasta = { id: uid(), nome: "Monstros Importados" }; pastas.push(pasta); salvarPastas(); }
+    for (const m of novos) m.pasta = pasta.id;
+    monstros.push(...novos);
+    salvarMonstros();
+  }
+  return { qtd: novos.length, renomeados, semToken, ignorados: relatorio ? relatorio.ignorados : [], avisos: relatorio ? relatorio.avisos : [] };
+}
+
+function resumirIgnorados(l) {
+  return l.slice(0, 5).map((i) => `${i.nome} (${i.motivo})`).join("; ") + (l.length > 5 ? `; e mais ${l.length - 5}` : "") + ".";
+}
+
+async function lerArquivoImportacao(arquivo) {
+  if (!arquivo || !modalEstado) return;
+  try {
+    modalEstado.texto = await arquivo.text();
+    modalEstado.mensagem = `Arquivo "${arquivo.name}" lido. Clique em Importar.`;
+    modalEstado.erro = false;
+  } catch (e) {
+    modalEstado.mensagem = "Não consegui ler o arquivo.";
+    modalEstado.erro = true;
+  }
+  renderModal();
+}
+
+const aguardarBestiario = async () => {
+  await carregarBestiario();
+  while (bestiarioEstado === "carregando") await new Promise((r) => setTimeout(r, 100));
+};
+// Lista exportada do 5etools: só traz nomes e livros ("nome_livro"), então procura nos livros que a extensão já tem.
+async function resolverSublista(pacote) {
+  await aguardarBestiario();
+  if (!bestiario) return null;
+  const achados = [], faltam = [];
+  for (const it of pacote.items || []) {
+    const [nome, fonte] = String(it.h || "").split("_").map((t) => { try { return decodeURIComponent(t).toLowerCase(); } catch (e) { return t.toLowerCase(); } });
+    const m = bestiario.find((x) => x.n.toLowerCase() === nome && String(x.fonte).toLowerCase() === fonte);
+    if (m) achados.push(m); else faltam.push(`${nome} (${String(fonte).toUpperCase()})`);
+  }
+  return { achados, faltam };
+}
+
+async function executarImportacao() {
+  const e = modalEstado;
+  if (!e) return;
+  const area = $("#mdlTexto");
+  const texto = String(area ? area.value : e.texto || "").trim(); // a caixa de texto manda: se foi esvaziada, não reaproveita o anterior
+  e.texto = texto;
+  if (!texto) { e.mensagem = "Escolha um arquivo ou cole o texto."; e.erro = true; renderModal(); return; }
+  let extra = "";
+  let textoFinal = texto;
+  if (e.lista === "monstros") {
+    let bruto = null;
+    try { bruto = JSON.parse(texto); } catch (err) { /* o importador mostra o erro */ }
+    if (bruto && bruto.fileType === "bestiary-sublist") {
+      const res = await resolverSublista(bruto);
+      if (!res || !res.achados.length) {
+        e.mensagem = `Nenhum dos ${(bruto.items || []).length} monstros da lista está nos livros incluídos (XMM e MPMM). Essa lista só traz os nomes; para importar os dados, use o JSON do bestiário (com a lista "monster").`;
+        e.erro = true; renderModal(); return;
+      }
+      textoFinal = JSON.stringify({ app: "fichas-dnd", tipo: "monstros", itens: res.achados.map(paraBiblioteca) });
+      if (res.faltam.length) extra = ` Não encontrados (${res.faltam.length}): ${res.faltam.slice(0, 5).join(", ")}${res.faltam.length > 5 ? "…" : ""}.`;
+    }
+  }
+  const r = importarPacote(textoFinal, e.lista);
+  if (r.erro) { e.mensagem = r.erro; e.erro = true; renderModal(); return; }
+  const rot = LISTAS[e.lista].rotulo;
+  e.mensagem = `Importados ${r.qtd} ${rot}` + (r.renomeados ? `, ${r.renomeados} com o nome mudado por já existir` : "")
+    + (r.semToken ? `. ${r.semToken} ficaram sem token (associe de novo)` : "") + "." + extra
+    + (r.ignorados && r.ignorados.length ? ` Não importados (${r.ignorados.length}): ${resumirIgnorados(r.ignorados)}` : "")
+    + (r.avisos && r.avisos.length ? ` Avisos: ${r.avisos.slice(0, 4).map((a) => `${a.nome}, ${a.texto}`).join("; ")}${r.avisos.length > 4 ? `; e mais ${r.avisos.length - 4}` : ""}.` : "");
+  e.erro = false;
+  e.texto = "";
+  e.concluido = true;
+  renderModal();
+  if (e.lista === "personagens") { if (aba === "fichas" && !abertoId) renderLista(); }
+  else if (aba === "bib" && !monstroAbertoId) renderBiblioteca();
+}
+
+/* ---------- fichas completas dos monstros: painel ao lado, com abas ---------- */
+const LARGURA_BASE = 500;   // mesma do manifest
+const LARGURA_PAINEL = 440;
+const LARGURA_MIN = 36;
+let fichasAbertas = [];     // { chave, origem: { tipo: "lib" | "inst", id } }
+let fichaAtiva = null;
+let painelMinimizado = false;
+let chaveRenderizada = null;
+const rolagemFicha = {};    // posição de rolagem de cada aba
+
+const monstroDe = (o) => o.tipo === "lib" ? monstros.find((m) => m.id === o.id) : combate.find((m) => m.iid === o.id);
+
+function bestiarioIdDe(o, mon) {
+  if (mon.bestiarioId) return mon.bestiarioId;
+  if (o.tipo === "inst") {
+    const lib = monstros.find((x) => x.id === mon.monsterId);
+    if (lib && lib.bestiarioId) return lib.bestiarioId;
+  }
+  return null;
+}
+
+// Descobre qual ficha mostrar: a completa do bestiário ou, para monstro criado à mão, a simplificada.
+function resolverFicha(o) {
+  const mon = monstroDe(o);
+  if (!mon) return { ausente: true };
+  const libM = mon.ficha ? mon : (o.tipo === "inst" ? monstros.find((x) => x.id === mon.monsterId) : null);
+  if (libM && libM.ficha) return { mon, bestiario: libM.ficha };
+  let bid = bestiarioIdDe(o, mon);
+  if (!bestiario && bestiarioEstado !== "erro") {
+    if (bestiarioEstado === "parado") carregarBestiario();
+    return { mon, carregando: true };
+  }
+  if (!bid && bestiario) {
+    // monstros adicionados antes de guardarmos a origem: procura pelo nome (sem o número final)
+    const nomes = [mon.name, mon.name.replace(/\s+\d+$/, "")];
+    const achado = bestiario.find((x) => nomes.includes(x.n));
+    if (achado) bid = achado.id;
+  }
+  const b = bid && bestiario ? bestiario.find((x) => x.id === bid) : null;
+  return b ? { mon, bestiario: b } : { mon };
+}
+
+function abrirFicha(tipo, id) {
+  const origem = { tipo, id };
+  const mon = monstroDe(origem);
+  if (!mon) return;
+  const bid = bestiarioIdDe(origem, mon);
+  const chave = bid ? `b-${bid}` : `m-${tipo}-${id}`;
+  if (!fichasAbertas.some((f) => f.chave === chave)) fichasAbertas.push({ chave, origem });
+  fichaAtiva = chave;
+  painelMinimizado = false;
+  renderPainelFichas();
+  ajustarLarguraExtensao();
+}
+
+function selecionarFicha(chave) {
+  if (!fichasAbertas.some((f) => f.chave === chave)) return;
+  fichaAtiva = chave;
+  renderPainelFichas();
+}
+
+function fecharFicha(chave) {
+  const i = fichasAbertas.findIndex((f) => f.chave === chave);
+  if (i < 0) return;
+  fichasAbertas.splice(i, 1);
+  delete rolagemFicha[chave];
+  if (fichaAtiva === chave) fichaAtiva = fichasAbertas.length ? fichasAbertas[Math.min(i, fichasAbertas.length - 1)].chave : null;
+  if (!fichasAbertas.length) painelMinimizado = false;
+  renderPainelFichas();
+  ajustarLarguraExtensao();
+}
+
+// A janela da extensão cresce para a ficha ficar ao lado, e volta ao normal quando não há fichas.
+async function ajustarLarguraExtensao() {
+  let largura = LARGURA_BASE + (fichasAbertas.length ? (painelMinimizado ? LARGURA_MIN : LARGURA_PAINEL) : 0);
+  // no celular a ficha do monstro cobre a extensão em vez de abrir ao lado, então a janela não cresce
+  if (ehCel()) largura = Math.min(LARGURA_BASE, Math.max(300, (Number.isFinite(vwObr) ? vwObr : LARGURA_BASE) - 12));
+  try { await OBR.action.setWidth(largura); } catch (e) { /* fora do Owlbear */ }
+}
+
+function htmlCorpoFicha(r) {
+  if (r.ausente) return `<p class="mute">Este monstro não existe mais.</p>`;
+  if (r.carregando) return `<h3 class="ficha-titulo">${esc(r.mon.name)}</h3><p class="mute">Carregando a ficha…</p>`;
+  if (r.bestiario) {
+    const b = r.bestiario;
+    return `<h3 class="ficha-titulo">${esc(b.n)}</h3>
+      <div class="bs-meta"><span class="chip">CR ${esc(b.cr)}</span><span class="chip">${esc(b.fonte)}</span></div>
+      ${htmlDetalheBestiario(b, true)}`;
+  }
+  const m = r.mon;
+  return `<h3 class="ficha-titulo">${esc(m.name)}</h3>
+    <div class="bs-det">
+      <p><b>CA</b> ${m.ac} &nbsp; <b>PV</b> ${m.hpMax} &nbsp; <b>Iniciativa</b> ${sinal(inteiro(m.iniMod))}</p>
+      ${m.attacks.length ? `<h4>Ataques</h4><ul>${m.attacks.map((a) =>
+        `<li><b>${esc(a.name || "Sem nome")}</b>: ${a.area ? "efeito em área" : sinal(inteiro(a.hit)) + " para acertar"}; ${a.damage.length
+          ? a.damage.map((d) => `${esc(d.dice)} ${esc(d.type || "tipo à escolha")}`).join(" + ") : "sem dano cadastrado"}</li>`).join("")}</ul>` : ""}
+      <p class="mute peq">Este monstro foi criado por você, por isso só tem a ficha simplificada.</p>
+    </div>`;
+}
+
+function renderPainelFichas() {
+  const el = $("#painelFichas");
+  if (!el) return;
+  if (!fichasAbertas.length) { el.hidden = true; el.classList.remove("min"); el.innerHTML = ""; chaveRenderizada = null; return; }
+  el.hidden = false;
+  if (painelMinimizado) {
+    el.classList.add("min");
+    el.innerHTML = `<button class="icone" data-act="fm-max" aria-label="Mostrar as fichas abertas" title="Mostrar as fichas abertas">‹</button>
+      <span class="badge-f" title="${fichasAbertas.length} ${fichasAbertas.length === 1 ? "ficha aberta" : "fichas abertas"}">${fichasAbertas.length}</span>`;
+    chaveRenderizada = null;
+    return;
+  }
+  el.classList.remove("min");
+  const antes = el.querySelector("#fichaCorpo");
+  if (antes && chaveRenderizada) rolagemFicha[chaveRenderizada] = antes.scrollTop;
+
+  const resolvidas = fichasAbertas.map((f) => ({ f, r: resolverFicha(f.origem) }));
+  const titulo = (x) => x.r.bestiario ? x.r.bestiario.n : (x.r.mon ? x.r.mon.name : "Ficha");
+  const ativa = resolvidas.find((x) => x.f.chave === fichaAtiva) || resolvidas[0];
+  fichaAtiva = ativa.f.chave;
+  el.innerHTML = `
+    <div class="abas-ficha">
+      <div class="abas" role="tablist">${resolvidas.map((x) => `
+        <div class="aba-f ${x.f.chave === fichaAtiva ? "ativa" : ""}">
+          <button class="aba-f-nome" role="tab" aria-selected="${x.f.chave === fichaAtiva}" data-act="fm-aba:${x.f.chave}" title="${esc(titulo(x))}">${esc(titulo(x))}</button>
+          <button class="aba-f-x" data-act="fm-fechar:${x.f.chave}" aria-label="Fechar ${esc(titulo(x))}" title="Fechar">×</button>
+        </div>`).join("")}</div>
+      <button class="icone" data-act="fm-min" aria-label="Minimizar as fichas" title="Minimizar (as fichas continuam abertas)">›</button>
+    </div>
+    <div id="fichaCorpo" role="tabpanel">${htmlCorpoFicha(ativa.r)}</div>`;
+  chaveRenderizada = fichaAtiva;
+  const corpo = el.querySelector("#fichaCorpo");
+  if (corpo) corpo.scrollTop = rolagemFicha[fichaAtiva] || 0;
+}
+
+/* ---------- celular: gaveta (meia altura), barra minimizada e layout compacto ---------- */
+const raiz = document.documentElement;
+const ALTURA_BARRA = 56;
+let vwObr = Infinity, vhObr = Infinity;   // tamanho da janela do Owlbear (o mapa), medido quando ele fica pronto
+let gaveta = false;                       // celular/tablet pequeno: janela com meia altura e minimizável
+let minimizado = false;
+let layoutJaAplicado = false;
+let alturaAplicada = false;
+let diagTela = {};
+let medirTimer = null;
+const ehCel = () => raiz.classList.contains("cel");
+
+async function aplicarAltura() {
+  let h = 640; // mesma do manifest
+  if (gaveta) h = minimizado ? ALTURA_BARRA : Math.max(300, Math.min(640, Math.round(vhObr * 0.5)));
+  diagTela.alturaPedida = h;
+  try { await OBR.action.setHeight(h); diagTela.setHeight = "ok"; } catch (e) { diagTela.setHeight = "erro: " + (e && e.message || e); }
+}
+
+function aplicarLayout() {
+  const toque = matchMedia("(pointer: coarse)").matches || matchMedia("(hover: none)").matches || navigator.maxTouchPoints > 0;
+  const g = toque && (vwObr < 700 || vhObr < 520 || window.innerWidth < 480);
+  diagTela = { ...diagTela, janelaOwlbear: `${vwObr}x${vhObr}`, extensao: `${window.innerWidth}x${window.innerHeight}`, toque, gaveta: g };
+  const c = g || window.innerWidth < 480;
+  const mudouGaveta = g !== gaveta;
+  gaveta = g;
+  raiz.classList.toggle("cel", c);
+  $("#btnGaveta").hidden = !g;
+  // na primeira vez em tela estreita os dados livres começam recolhidos (se a pessoa nunca escolheu)
+  if (c && !layoutJaAplicado && localStorage.getItem("fichas-dnd:dados-abertos") === null) dadosAbertos = false;
+  layoutJaAplicado = true;
+  if (!g && minimizado) { minimizado = false; document.body.classList.remove("minimizado"); $("#barraMin").hidden = true; }
+  aplicarDadosAbertos();
+  if (mudouGaveta) aplicarAltura();
+  ajustarLarguraExtensao();
+}
+
+async function medirTela() {
+  let doOwlbear = true;
+  try { vwObr = await OBR.viewport.getWidth(); vhObr = await OBR.viewport.getHeight(); } catch (e) { doOwlbear = false; }
+  if (!(Number.isFinite(vwObr) && vwObr > 0) || !(Number.isFinite(vhObr) && vhObr > 0)) {
+    // se o Owlbear não informar o tamanho, usa o da tela do aparelho (menos a barra do navegador)
+    doOwlbear = false;
+    vwObr = screen.width || window.innerWidth;
+    vhObr = Math.max(300, (screen.height || 800) - 140);
+  }
+  diagTela.medidoPeloOwlbear = doOwlbear;
+  aplicarLayout();
+  if (!alturaAplicada) { alturaAplicada = true; aplicarAltura(); }
+}
+
+function atualizarBarraMin() {
+  const bt = $("#barraMinBt");
+  if (!bt || !minimizado) return;
+  const p = atual() || personagens[0];
+  bt.innerHTML = p
+    ? `<span class="bm-nome">${esc(p.name)}</span><span class="bm-st">PV ${p.hp}/${p.hpMax}${p.thp ? ` +${p.thp}` : ""}</span><span class="bm-st">CA ${p.ac}</span><span class="mute">▲</span>`
+    : `<span class="bm-nome">Fichas D&amp;D</span><span class="mute">▲</span>`;
+}
+
+function minimizarGaveta(v) {
+  minimizado = !!v && gaveta;
+  document.body.classList.toggle("minimizado", minimizado);
+  $("#barraMin").hidden = !minimizado;
+  atualizarBarraMin();
+  aplicarAltura();
+}
+
+window.addEventListener("resize", () => { clearTimeout(medirTimer); medirTimer = setTimeout(medirTela, 250); });
+
+/* ---------- início ---------- */
+definirAviso(aviso);
+$("#versao").textContent = VERSAO;
+function aplicarLeve() {
+  document.documentElement.classList.toggle("leve", leve);
+}
+aplicarLeve();
+montarDados();
+aplicarLayout();
+render();
+OBR.onReady(async () => {
+  salaId = OBR.room.id;
+  medirTela();
+  meuId = OBR.player.id;
+  try { nomeJogador = (await OBR.player.getName()) || "Jogador"; } catch (e) { /* mantém o padrão */ }
+  try { souGM = (await OBR.player.getRole()) === "GM"; } catch (e) { /* mantém jogador */ }
+  combate = lerCombate();
+  combateOpc = lerOpcCombate();
+  atualizarNav();
+  OBR.player.onChange((jogador) => {
+    const gm = jogador.role === "GM";
+    if (gm !== souGM) {
+      souGM = gm; atualizarNav(); render(); renderFaixa();
+      if (!gm && fichasAbertas.length) { fichasAbertas = []; fichaAtiva = null; renderPainelFichas(); ajustarLarguraExtensao(); }
+    }
+    alvoEscolhido(jogador.selection);
+  });
+  OBR.scene.onReadyChange((pronta) => {
+    if (pronta) ligarCena();
+    else { cenaPronta = false; itensIni = []; desligarCena.forEach((f) => f()); desligarCena = []; atualizarIniciativa(true); }
+  });
+  try { if (await OBR.scene.isReady()) await ligarCena(); } catch (e) { /* sem cena */ }
+  if (aba === "hist") renderHistorico();
+  if (aba === "ini") renderIniciativa(true);
+});
+</script>
+</body>
+</html>
